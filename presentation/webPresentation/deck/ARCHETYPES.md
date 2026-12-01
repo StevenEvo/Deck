@@ -2,6 +2,8 @@
 
 Each snippet in `archetypes/` is one complete `<section>`. The builder embeds its shared styles and components. Copy the snippet into the source deck and adapt its copy, data and builds. The eleven main frames in [the offline gallery](assets/archetype-gallery.html) adapt selected compositions from cinematic-deck 1.4. Press **P** and open **Q&A** to try the two example backups. To rebuild the gallery, run `python3 scripts/build_archetype_gallery.py`.
 
+The table lists 26 archetypes: the 13 original frames, two chart frames (Trend, Share) and the 11 decision and walkthrough frames shown in the gallery.
+
 | Archetype | File | Use when | Steps | Shots |
 |---|---|---|---|---|
 | Title | `title.html` | The Prologue frame: logo, kicker, small line + big shiny title word, promise line, presenters. | 0 | still |
@@ -36,7 +38,7 @@ Each snippet in `archetypes/` is one complete `<section>`. The builder embeds it
 - Set `data-act` to the frame's act; snippets still carry the example deck's act numbers.
 - Recount `data-steps` and `data-cams` whenever you add or remove steps.
 - Retune push-in shots on the blueprint and the gate punch-in to the new layout, then confirm them in the self-check screenshots.
-- Swap a whole frame's accent by changing `--lit`, plus the SVG literals that use the old accent (THEME.md).
+- Swap a whole frame's accent by changing `--lit`, plus the SVG literals that use the old accent ([THEME-EXTEND.md](THEME-EXTEND.md#base-palette-compatibility)).
 - SVG coordinates are in the snippet's own `viewBox`; keep labels inside it.
 - The eleven gallery frames use stationary shots. Keep highlights that help the explanation. To present the whole frame at once, remove its reveal attributes and set `data-steps="0"`. In Process, set every stage to `data-step="0"` so the stages stay lit.
 - Replace illustrative schedules, assessments, metrics and interface mockups before presenting. See [PRESENTING.md](PRESENTING.md) for chart data contracts.

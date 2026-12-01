@@ -1,3 +1,14 @@
+# Changelog
+
+History of the deck skill, kept outside the skill folder so agents do not load it.
+
+## Token-efficiency update
+
+- `shoot.js --sheet` writes contact sheets (six steps per image, flagged steps outlined red) and prints errors and layout warnings, replacing one image per step.
+- `lint_deck.py` is a browser-free preflight; the builder rejects `data-cams` that do not match `data-steps`.
+- `THEME.md` and `ENGINE.md` keep the everyday material; asset, palette, light-mode, testing-hook and engine-change material moved to `THEME-EXTEND.md` and `ENGINE-ADVANCED.md`.
+- `SKILL.md` gained a read-only-what-you-need table, merged brief and interview into one round, and a staged self-check.
+
 # Heritage update for upstream review
 
 The user requested an additive update that retains the original deck's palette,

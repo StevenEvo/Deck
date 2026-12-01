@@ -18,4 +18,4 @@ For a design-only change, prefer `scripts/apply_design.py source.html output.htm
    - New act: add it to `deck-config.acts` (or legacy `data-acts`) and renumber `data-act` on every later frame.
    - Wording: change only what the user asked; the rest of the copy stays as written.
 
-5. **Self-check** (SKILL.md step 5) on the edited frames, their neighbours, and the finale. Then report what changed and the backup's path.
+5. **Self-check** (SKILL.md step 4) on the edited frames, their neighbours, and the finale: run `scripts/lint_deck.py`, then shoot only those frames with `--only`, `--static` and `--sheet`. Then report what changed and the backup's path.
