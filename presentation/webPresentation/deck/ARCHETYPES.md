@@ -35,6 +35,7 @@ The table lists 26 archetypes: the 13 original frames, two chart frames (Trend, 
 
 ## Adapting
 
+- Open only the snippet you need. Gate and Gate (late stop) differ in content, checks and which stage blocks Run 02, so choose one by where Run 02 should stop rather than reading both. Icons in the Blueprint are `href="icon:<name>"` references the builder expands from `assets/icons/`.
 - Set `data-act` to the frame's act; snippets still carry the example deck's act numbers.
 - Recount `data-steps` and `data-cams` whenever you add or remove steps.
 - Retune push-in shots on the blueprint and the gate punch-in to the new layout, then confirm them in the self-check screenshots.

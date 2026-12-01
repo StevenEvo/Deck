@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-palette="base" data-palette-treatment="heritage"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Decision and walkthrough archetypes</title><meta name="generator" content="deck-heritage 2.4.0 (cinematic-deck 1.2 + HrashidSkills)">
+<title>Decision and walkthrough archetypes</title><meta name="generator" content="deck-heritage 2.5.0 (cinematic-deck 1.2 + HrashidSkills)">
 <style data-deck-style="components">
 /* ════════════════════════════════════════════════════════════════
    cinematic-deck · engine core
@@ -1905,6 +1905,136 @@ html.print #stage .frame>.in{opacity:1!important}
 html.print .cd-nav,html.print .cd-help,html.print .cd-goto{display:none!important}
 
 </style>
+<style data-deck-style="motion">
+/* Cinematic motion (2.5): parallax, content motion primitives, transitions, ambient layers.
+   Colors come from palette tokens only; every effect degrades under html.reduce / html.static / html.print. */
+
+/* ── camera: parallax layers (runtime sets --px/--py from the camera position) ── */
+[data-depth]{translate:var(--px,0) var(--py,0)}
+#stage.flying [data-depth]{will-change:translate}
+html.print [data-depth]{translate:none}
+
+/* ── content motion primitives ───────────────────────────────────
+   Animated properties: transform, opacity, filter and clip-path only (never layout). */
+
+/* masked reveals: .mk [data-mask="wipe-l|wipe-r|wipe-up|wipe-down|curtain|diag|iris"], fires on arrival or at its data-step */
+.mk{--mk-from:inset(0 100% 0 0);--mk-to:inset(0 0 0 0);clip-path:var(--mk-from)}
+.mk[data-mask="wipe-r"]{--mk-from:inset(0 0 0 100%)}
+.mk[data-mask="wipe-up"]{--mk-from:inset(100% 0 0 0)}
+.mk[data-mask="wipe-down"]{--mk-from:inset(0 0 100% 0)}
+.mk[data-mask="curtain"]{--mk-from:inset(0 50% 0 50%)}
+.mk[data-mask="diag"]{--mk-from:polygon(0 0,0 0,-30% 100%,0 100%);--mk-to:polygon(0 0,130% 0,100% 100%,-30% 100%)}
+.mk[data-mask="iris"]{--mk-from:circle(0% at 50% 50%);--mk-to:circle(75% at 50% 50%)}
+.frame.is-active .mk:not([data-step]),.mk.on,.frame.seen .mk:not([data-step]){clip-path:var(--mk-to)}
+.frame.is-active .mk:not([data-step]),.mk.on{transition:clip-path var(--mk-dur,1.1s) var(--e-out) calc(var(--arrive) + var(--d,300ms))}
+.frame.seen:not(.is-active) .mk{transition:none}
+
+/* kinetic type: .kin [data-kin="chars|wave|drop|settle|decode"], characters split at boot */
+.kin .c{display:inline-block;white-space:pre;opacity:0}
+.frame.is-active .kin:not([data-step]) .c,.kin.on .c{animation:cd-k-chars .8s var(--e-out) both calc(var(--arrive) + var(--d,0ms) + var(--i) * 26ms)}
+.kin[data-kin="wave"].on .c,.frame.is-active .kin[data-kin="wave"]:not([data-step]) .c{animation-name:cd-k-wave;animation-duration:1s;animation-delay:calc(var(--arrive) + var(--d,0ms) + var(--i) * 38ms)}
+.kin[data-kin="drop"].on .c,.frame.is-active .kin[data-kin="drop"]:not([data-step]) .c{animation-name:cd-k-drop;animation-duration:.9s;animation-timing-function:var(--spring,cubic-bezier(.34,1.56,.64,1))}
+.kin[data-kin="settle"].on .c,.frame.is-active .kin[data-kin="settle"]:not([data-step]) .c{animation-name:cd-k-settle;animation-duration:1.2s;animation-delay:calc(var(--arrive) + var(--d,0ms) + var(--i) * 18ms)}
+.kin[data-kin="decode"] .c{opacity:1;animation:none!important}
+.frame.seen:not(.is-active) .kin .c{opacity:1;animation:none}
+@keyframes cd-k-chars{from{opacity:0;filter:blur(10px);transform:translateY(.32em)}to{opacity:1;filter:none;transform:none}}
+@keyframes cd-k-wave{0%{opacity:0;transform:translateY(.55em) rotate(4deg)}55%{opacity:1;transform:translateY(-.14em) rotate(-1.5deg)}100%{opacity:1;transform:none}}
+@keyframes cd-k-drop{from{opacity:0;transform:translateY(-.9em)}to{opacity:1;transform:none}}
+@keyframes cd-k-settle{from{opacity:0;filter:blur(8px);transform:scale(1.55)}to{opacity:1;filter:none;transform:none}}
+
+/* rack focus: .rack groups siblings; the one with .hl (data-hl="step") stays sharp while the rest soften */
+.rack>*{transition:filter .8s var(--e-io),opacity .8s var(--e-io),transform .8s var(--e-io)}
+.rack:has(>.hl)>:not(.hl){filter:blur(var(--rack-blur,3.5px)) saturate(.55);opacity:var(--rack-dim,.38)}
+.rack[data-rack="strong"]{--rack-blur:7px;--rack-dim:.22}
+.rack:has(>.hl)>.hl{transform:scale(var(--rack-lift,1.025))}
+html.light .rack:has(>.hl)>:not(.hl){opacity:calc(var(--rack-dim,.38) + .12)}
+
+/* odometer: [data-odo] digit strips roll to their value */
+[data-odo]{display:inline-flex;align-items:baseline;font-variant-numeric:tabular-nums;line-height:1}
+[data-odo] .od{display:inline-block;height:1em;overflow:hidden;vertical-align:bottom}
+[data-odo] .od i{display:block;font-style:normal;transform:translateY(0)}
+[data-odo] .od b{display:block;height:1em;font-weight:inherit;text-align:center}
+.frame.is-active [data-odo]:not([data-step]) .od i,[data-odo].on .od i{transform:translateY(calc(var(--v) * -1em));
+  transition:transform var(--odo-dur,1.7s) cubic-bezier(.16,.84,.24,1) calc(var(--arrive) + var(--d,200ms) + var(--k) * 110ms)}
+.frame.seen:not(.is-active) [data-odo] .od i{transform:translateY(calc(var(--v) * -1em));transition:none}
+
+/* path trails: svg path.trail + travelling head (.tdot added at runtime). Colour via --trail-c, else the frame accent */
+.tdot{fill:var(--trail-c,var(--lit,var(--accent)));filter:drop-shadow(0 0 7px var(--trail-c,var(--lit,var(--accent))));pointer-events:none}
+html.light .tdot{filter:none}
+path.trail{fill:none;stroke:var(--trail-c,var(--lit,var(--accent)));stroke-width:3;stroke-linecap:round}
+
+/* degrade: reduced motion, static capture and print show the finished state */
+html.reduce .mk,html.static .mk,html.print .mk{clip-path:none!important;transition:none!important}
+html.reduce .kin .c,html.static .kin .c,html.print .kin .c{opacity:1!important;animation:none!important;filter:none!important;transform:none!important}
+html.reduce [data-odo] .od i,html.static [data-odo] .od i,html.print [data-odo] .od i{transform:translateY(calc(var(--v) * -1em))!important;transition:none!important}
+html.reduce .rack>*,html.static .rack>*,html.print .rack>*{transition:none}
+html.reduce .tdot,html.static .tdot,html.print .tdot{display:none}
+
+/* ── frame transitions: overlay layer (whip streaks, zoom flash, wipe curtain, iris) ── */
+.cd-fx{position:absolute;inset:0;z-index:32;pointer-events:none;overflow:hidden}
+.cd-fx i{position:absolute;opacity:0}
+@property --iris{syntax:'<length>';inherits:false;initial-value:1300px}
+/* whip-pan: motion streaks while the camera banks and sweeps */
+.fx-streak{inset:-4%;background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--txt) 26%,transparent) 0 1.5px,transparent 1.5px 17px);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent);mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent)}
+#stage.tr-whip .fx-streak{animation:cd-streak var(--tr-ms,900ms) var(--e-io) both}
+@keyframes cd-streak{0%{opacity:0;transform:translateX(calc(var(--dir,1) * 6%)) scaleX(1.2)}35%{opacity:.7}65%{opacity:.7}100%{opacity:0;transform:translateX(calc(var(--dir,1) * -10%)) scaleX(1.6)}}
+/* cross-zoom: a soft flash blooms from the centre as the camera punches through */
+.fx-flash{inset:0;background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--txt) 60%,transparent),transparent 64%)}
+#stage.tr-zoom .fx-flash{animation:cd-flash var(--tr-ms,1700ms) var(--e-io) both}
+@keyframes cd-flash{0%{opacity:0;transform:scale(.5)}46%{opacity:.85;transform:scale(1.1)}100%{opacity:0;transform:scale(1.8)}}
+/* wipe: a curtain in the stage colour crosses the screen; the camera cuts while it is full */
+.fx-wipe{inset:-2px;background:var(--void);border-inline:2px solid color-mix(in srgb,var(--accent) 55%,transparent)}
+#stage.tr-wipe .fx-wipe{animation:cd-wipe var(--tr-ms,960ms) both}
+@keyframes cd-wipe{0%{opacity:1;transform:translateX(calc(var(--dir,1) * -102%));animation-timing-function:cubic-bezier(.5,0,.2,1)}
+  40%,60%{opacity:1;transform:translateX(0);animation-timing-function:cubic-bezier(.3,0,.1,1)}100%{opacity:1;transform:translateX(calc(var(--dir,1) * 102%))}}
+/* iris: the stage closes to a point and opens on the next frame */
+.fx-iris{inset:0;background:var(--void);--iris:1300px;
+  -webkit-mask-image:radial-gradient(circle at 50% 50%,transparent var(--iris),#000 calc(var(--iris) + 2px));mask-image:radial-gradient(circle at 50% 50%,transparent var(--iris),#000 calc(var(--iris) + 2px))}
+#stage.tr-iris .fx-iris{animation:cd-iris var(--tr-ms,960ms) both}
+@keyframes cd-iris{0%{opacity:1;--iris:1300px;animation-timing-function:cubic-bezier(.5,0,.2,1)}40%,60%{opacity:1;--iris:0px;animation-timing-function:cubic-bezier(.3,0,.1,1)}100%{opacity:1;--iris:1300px}}
+html.reduce .cd-fx,html.static .cd-fx,html.print .cd-fx{display:none}
+
+/* ── ambient atmosphere ──────────────────────────────────────────
+   Sits above the frames (which paint their own panel) and below the vignette; built only for motion styles that ask for it, capped by the palette (level 1 solid designs, 3 heritage and gradient).
+   Level 1: light leaks · 2: + bokeh · 3: + dust and aurora. Vignette and grain scale with the style on every level.
+   Colours are palette roles; layers pause while the camera flies and disappear in overview, finale, print and reduced motion. */
+.cd-amb{position:absolute;inset:0;z-index:29;pointer-events:none;overflow:hidden;--a1:var(--primary,var(--teal));--a2:var(--secondary,var(--violet));--a3:var(--tertiary,var(--blue))}
+.cd-amb i{position:absolute;display:block;will-change:transform,opacity}
+.amb-leak{width:980px;height:980px;border-radius:50%;opacity:.5;mix-blend-mode:screen;animation:cd-leak 46s ease-in-out infinite alternate}
+.amb-leak.l1{left:-18%;top:-34%;background:radial-gradient(closest-side,color-mix(in srgb,var(--a1) 34%,transparent),transparent)}
+.amb-leak.l2{right:-20%;bottom:-44%;background:radial-gradient(closest-side,color-mix(in srgb,var(--a2) 30%,transparent),transparent);animation-duration:58s;animation-direction:alternate-reverse}
+@keyframes cd-leak{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(120px,70px,0) scale(1.16)}}
+.amb-bokeh{mix-blend-mode:screen;left:var(--x);top:var(--y);width:var(--z);height:var(--z);margin:calc(var(--z) / -2) 0 0 calc(var(--z) / -2);border-radius:50%;opacity:.5;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--a1) 26%,transparent),color-mix(in srgb,var(--a1) 10%,transparent) 62%,transparent);
+  animation:cd-bokeh var(--t) ease-in-out var(--o) infinite alternate}
+.amb-bokeh[style*="--c:2"]{background:radial-gradient(closest-side,color-mix(in srgb,var(--a2) 26%,transparent),color-mix(in srgb,var(--a2) 10%,transparent) 62%,transparent)}
+.amb-bokeh[style*="--c:3"]{background:radial-gradient(closest-side,color-mix(in srgb,var(--a3) 26%,transparent),color-mix(in srgb,var(--a3) 10%,transparent) 62%,transparent)}
+@keyframes cd-bokeh{from{transform:translate3d(-40px,24px,0) scale(.9);opacity:.25}to{transform:translate3d(46px,-30px,0) scale(1.12);opacity:.6}}
+.amb-dust{mix-blend-mode:screen;left:var(--x);bottom:-12px;width:var(--s);height:var(--s);border-radius:50%;background:var(--txt);opacity:var(--a);animation:cd-dust var(--t) linear var(--o) infinite}
+@keyframes cd-dust{from{transform:translate3d(0,0,0);opacity:0}12%{opacity:var(--a)}88%{opacity:var(--a)}to{transform:translate3d(var(--d),-940px,0);opacity:0}}
+.amb-aurora{left:50%;top:50%;width:1500px;height:620px;margin:-310px 0 0 -750px;border-radius:50%;filter:blur(70px);opacity:0;transition:opacity 1.6s var(--e-io)}
+.amb-aurora.a1{background:conic-gradient(from 90deg at 50% 50%,transparent,color-mix(in srgb,var(--a1) 46%,transparent),transparent 40%,color-mix(in srgb,var(--a3) 38%,transparent),transparent 78%);animation:cd-aurora 38s linear infinite}
+.amb-aurora.a2{background:conic-gradient(from 270deg at 50% 50%,transparent,color-mix(in srgb,var(--a2) 40%,transparent),transparent 46%,color-mix(in srgb,var(--a1) 30%,transparent),transparent 82%);animation:cd-aurora 52s linear infinite reverse}
+@keyframes cd-aurora{to{transform:rotate(360deg)}}
+#stage.on-title .amb-aurora,#stage.act .amb-aurora{opacity:.42;mix-blend-mode:screen}
+/* light mode: softer, no additive blending */
+html.light .amb-leak{mix-blend-mode:normal;opacity:.4}
+html.light .amb-bokeh,html.light .amb-dust,html.light .amb-aurora{mix-blend-mode:normal}
+html.light .amb-bokeh{opacity:.35}
+html.light .amb-dust{background:var(--txt2)}
+html.light #stage.on-title .amb-aurora,html.light #stage.act .amb-aurora{opacity:.28}
+/* busy or off: pause while flying, hide in overview and finale */
+#stage.flying .cd-amb *{animation-play-state:paused!important}
+#stage.overview .cd-amb,#stage.lightsout .cd-amb{display:none}
+html.reduce .cd-amb,html.static .cd-amb,html.print .cd-amb{display:none}
+/* vignette and grain levels (--vig / --grain are set by the motion style; 1 = unchanged) */
+html:not([data-ambient="0"]) .cd-vignette{box-shadow:inset 0 0 300px 30px color-mix(in srgb,var(--void) calc((var(--vig,1) - 1) * 62%),transparent)}
+html.light:not([data-ambient="0"]) .cd-vignette{box-shadow:inset 0 0 300px 30px color-mix(in srgb,var(--txt) calc((var(--vig,1) - 1) * 26%),transparent)}
+html:not([data-ambient="0"]) .cd-grain{opacity:calc(.05 * var(--grain,1))}
+html.light:not([data-ambient="0"]) .cd-grain{opacity:calc(.03 * var(--grain,1))}
+
+</style>
 <style data-deck-style="palettes">
 /* Palette color treatments. Geometry, fonts, cameras and timing stay shared. */
 :root{--primary:var(--teal);--secondary:var(--blue);--tertiary:var(--violet);--quaternary:var(--ember);--on-accent:var(--panel)}
@@ -1958,6 +2088,10 @@ html[data-palette-treatment="solid"] .cd-hud .acts s i{background:var(--primary)
 [data-design-title-mark] > .p-logo-l{--m:var(--design-title-letters);background:var(--txt)}
 [data-design-title-mark] > .p-logo-b{--m:var(--design-title-brackets,linear-gradient(transparent,transparent));background:#04B3CF}
 html[data-palette="ah-one-ai"] [data-design-title-mark] > .p-logo-l{background:var(--brand-ink)}
+/* AH basis logo: blue with the mandatory white outline (brandbook p.13) */
+html[data-palette="ah"] [data-design-title-mark] > .p-logo-l{
+  -webkit-mask:none;mask:none;background:var(--design-logo) center/contain no-repeat;
+  filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff)}
 
 .cd-hud .brand b[data-design-hud]::before{
   content:"";display:inline-block;width:var(--design-hud-width,0);height:24px;vertical-align:middle;
@@ -2018,6 +2152,10 @@ html[data-palette="ah-one-ai"].light{--void:#F9FAFB;--panel:#F9FAFB;--panel2:#EF
 html[data-palette="ah-one-ai"].light .frame:has(svg.hld){--amber:var(--quaternary);--palette-rgb-255-181-71:0,85,85}
 html[data-palette="ah-one-ai"]:not(.light){--void:#081F20;--panel:#102D2D;--panel2:#173938;--txt:#F9FAFB;--txt2:#B9D5CF;--txt3:#A2C4BD;--blue:#00C81E;--teal:#005555;--teal-d:#005555;--violet:#B2EEBB;--indigo:#005555;--cyan:#B2EEBB;--green:#00C81E;--red:#DC2626;--ember:#00C81E;--amber:#FFCD70;--pink:#B2EEBB;--orchid:#B2EEBB;--lime:#C8F000;--line:#B2EEBB22;--line2:#B2EEBB40;--line3:#B2EEBB66;--dot:#B2EEBB1C;--shade:#00000070;--blank:#000000;--paper:#102D2D;--paper2:#173938;--ink:#F9FAFB;--ink2:#B9D5CF;--brand:#B2EEBB;--brand-blue:#00C81E;--brand-teal:#005555;--brand-violet:#C8F000;--brand-indigo:#005555;--brand-cyan:#B2EEBB;--primary:#00C81E;--secondary:#B2EEBB;--tertiary:#C8F000;--quaternary:#005555;--on-accent:#081F20;--tint-blue:#17432B;--tint-teal:#164541;--tint-violet:#354722;--tint-indigo:#1E3D36;--blue-ink:#69E681;--teal-ink:#79CFC1;--teal-d-ink:#79CFC1;--violet-ink:#B2EEBB;--indigo-ink:#79CFC1;--cyan-ink:#B2EEBB;--pink-ink:#B2EEBB;--orchid-ink:#B2EEBB;--primary-ink:#69E681;--secondary-ink:#B2EEBB;--tertiary-ink:#C8F000;--quaternary-ink:#79CFC1;--brand-ink:#B2EEBB;--on-blue:#081F20;--on-teal:#F9FAFB;--on-violet:#081F20;--on-indigo:#F9FAFB;--on-cyan:#081F20;--red-ink:#FF9695;--green-ink:#69E681;--ember-ink:#69E681;--lime-ink:#C8F000;--accent:var(--primary);--ok:var(--green);--bad:var(--red);--warn:var(--amber);--palette-ink-accent:var(--primary-ink,var(--primary));--palette-ink-amber:var(--amber-ink,var(--amber));--palette-ink-bad:var(--red-ink,var(--red));--palette-ink-blue:var(--blue-ink,var(--blue));--palette-ink-brand:var(--brand-ink,var(--brand));--palette-ink-cyan:var(--cyan-ink,var(--cyan));--palette-ink-ember:var(--ember-ink,var(--ember));--palette-ink-green:var(--green-ink,var(--green));--palette-ink-indigo:var(--indigo-ink,var(--indigo));--palette-ink-lime:var(--lime-ink,var(--lime));--palette-ink-ok:var(--green-ink,var(--green));--palette-ink-orchid:var(--orchid-ink,var(--orchid));--palette-ink-panel:var(--panel-ink,var(--panel));--palette-ink-panel2:var(--panel2-ink,var(--panel2));--palette-ink-pink:var(--pink-ink,var(--pink));--palette-ink-primary:var(--primary-ink,var(--primary));--palette-ink-quaternary:var(--quaternary-ink,var(--quaternary));--palette-ink-red:var(--red-ink,var(--red));--palette-ink-secondary:var(--secondary-ink,var(--secondary));--palette-ink-teal:var(--teal-ink,var(--teal));--palette-ink-teal-d:var(--teal-d-ink,var(--teal-d));--palette-ink-tertiary:var(--tertiary-ink,var(--tertiary));--palette-ink-txt:var(--txt-ink,var(--txt));--palette-ink-txt2:var(--txt2-ink,var(--txt2));--palette-ink-txt3:var(--txt3-ink,var(--txt3));--palette-ink-violet:var(--violet-ink,var(--violet));--palette-ink-void:var(--void-ink,var(--void));--palette-ink-warn:var(--amber-ink,var(--amber));--palette-38e5ce:var(--teal);--palette-08907f:var(--teal);--palette-078474:var(--teal);--palette-ff7a45:var(--ember);--palette-dc5019:var(--ember);--palette-cc4a17:var(--ember);--palette-ff4868:var(--red);--palette-d01e3e:var(--red);--palette-ffb547:var(--amber);--palette-b06900:var(--amber);--palette-a86400:var(--amber);--palette-a98dff:var(--violet);--palette-6747d6:var(--violet);--palette-62a0ff:var(--blue);--palette-1c5bd3:var(--blue);--palette-2e6fe0:var(--blue);--palette-40e391:var(--green);--palette-0e8c4c:var(--green);--palette-0d8548:var(--green);--palette-ff5fa2:var(--pink);--palette-c92c74:var(--pink);--palette-d08cff:var(--orchid);--palette-9238c8:var(--orchid);--palette-b6e35a:var(--lime);--palette-5a8a00:var(--lime);--palette-538000:var(--lime);--palette-8c8cff:var(--indigo);--palette-4747d1:var(--indigo);--palette-4fd1e8:var(--cyan);--palette-0a88a8:var(--cyan);--palette-097e9c:var(--cyan);--palette-e9edf3:var(--txt);--palette-0d1322:var(--txt);--palette-98a1b3:var(--txt2);--palette-8a93a6:var(--txt2);--palette-434c61:var(--txt2);--palette-566074:var(--txt2);--palette-5b6477:var(--txt3);--palette-6c7589:var(--txt3);--palette-7a8396:var(--txt3);--palette-060a12:var(--panel);--palette-0a0f1a:var(--panel2);--palette-0c1220:var(--panel2);--palette-141a24:var(--panel2);--palette-f2f4f8:var(--panel2);--palette-02040a:var(--void);--palette-e8ecf1:var(--void);--palette-13a393:var(--teal-d);--palette-affff3:var(--teal-d);--palette-8ff3e5:var(--teal-d);--palette-rgb-56-229-206:0,85,85;--palette-rgb-8-144-127:0,85,85;--palette-rgb-7-132-116:0,85,85;--palette-rgb-255-122-69:0,200,30;--palette-rgb-220-80-25:0,200,30;--palette-rgb-204-74-23:0,200,30;--palette-rgb-255-72-104:220,38,38;--palette-rgb-208-30-62:220,38,38;--palette-rgb-255-181-71:255,205,112;--palette-rgb-176-105-0:255,205,112;--palette-rgb-168-100-0:255,205,112;--palette-rgb-169-141-255:178,238,187;--palette-rgb-103-71-214:178,238,187;--palette-rgb-98-160-255:0,200,30;--palette-rgb-28-91-211:0,200,30;--palette-rgb-46-111-224:0,200,30;--palette-rgb-64-227-145:0,200,30;--palette-rgb-14-140-76:0,200,30;--palette-rgb-13-133-72:0,200,30;--palette-rgb-255-95-162:178,238,187;--palette-rgb-201-44-116:178,238,187;--palette-rgb-208-140-255:178,238,187;--palette-rgb-146-56-200:178,238,187;--palette-rgb-182-227-90:200,240,0;--palette-rgb-90-138-0:200,240,0;--palette-rgb-83-128-0:200,240,0;--palette-rgb-140-140-255:0,85,85;--palette-rgb-71-71-209:0,85,85;--palette-rgb-79-209-232:178,238,187;--palette-rgb-10-136-168:178,238,187;--palette-rgb-9-126-156:178,238,187;--palette-rgb-233-237-243:249,250,251;--palette-rgb-13-19-34:249,250,251;--palette-rgb-152-161-179:185,213,207;--palette-rgb-138-147-166:185,213,207;--palette-rgb-67-76-97:185,213,207;--palette-rgb-86-96-116:185,213,207;--palette-rgb-91-100-119:162,196,189;--palette-rgb-108-117-137:162,196,189;--palette-rgb-122-131-150:162,196,189;--palette-rgb-6-10-18:16,45,45;--palette-rgb-10-15-26:23,57,56;--palette-rgb-12-18-32:23,57,56;--palette-rgb-20-26-36:23,57,56;--palette-rgb-242-244-248:23,57,56;--palette-rgb-2-4-10:8,31,32;--palette-rgb-232-236-241:8,31,32;--palette-rgb-19-163-147:0,85,85;--palette-rgb-175-255-243:0,85,85;--palette-rgb-143-243-229:0,85,85;--palette-rgb-255-255-255:249,250,251;--palette-rgb-12-20-36:249,250,251;--palette-rgb-255-90-50:0,200,30;--brand-gradient:linear-gradient(120deg,var(--brand-blue) 0%,var(--brand-indigo) 70%,var(--brand-violet) 100%)}
 html[data-palette="ah-one-ai"]:not(.light) .frame:has(svg.hld){--amber:var(--quaternary);--palette-rgb-255-181-71:0,85,85}
+html[data-palette="ah"].light{--void:#FFFFFF;--panel:#FFFFFF;--panel2:#F2F5F7;--txt:#000000;--txt2:#333333;--txt3:#555555;--blue:#00ADE6;--teal:#00AE97;--teal-d:#006B8F;--violet:#66CDF0;--indigo:#000000;--cyan:#66CDF0;--green:#2E7D32;--red:#DC2626;--ember:#F35B15;--amber:#8A4B00;--pink:#66CDF0;--orchid:#66CDF0;--lime:#66CDF0;--line:#00000022;--line2:#00000040;--line3:#00000066;--dot:#0000001C;--shade:#00000020;--blank:#000000;--paper:#FFFFFF;--paper2:#EEF7FB;--ink:#000000;--ink2:#333333;--brand:#00ADE6;--brand-blue:#00ADE6;--brand-teal:#006B8F;--brand-violet:#66CDF0;--brand-indigo:#000000;--brand-cyan:#66CDF0;--primary:#00ADE6;--secondary:#000000;--tertiary:#66CDF0;--quaternary:#006B8F;--on-accent:#000000;--tint-blue:#DDF3FB;--tint-teal:#DDF3FB;--tint-violet:#EAF7FC;--tint-indigo:#E8E8E8;--blue-ink:#006B8F;--teal-ink:#00766A;--teal-d-ink:#006B8F;--violet-ink:#006B8F;--indigo-ink:#000000;--cyan-ink:#006B8F;--pink-ink:#006B8F;--orchid-ink:#006B8F;--primary-ink:#006B8F;--secondary-ink:#000000;--tertiary-ink:#006B8F;--quaternary-ink:#006B8F;--brand-ink:#006B8F;--lime-ink:#006B8F;--green-ink:#1F6B26;--red-ink:#B91C1C;--ember-ink:#B83E0B;--on-blue:#000000;--on-teal:#000000;--on-violet:#000000;--on-cyan:#000000;--on-indigo:#FFFFFF;--accent:var(--primary);--ok:var(--green);--bad:var(--red);--warn:var(--amber);--palette-ink-accent:var(--primary-ink,var(--primary));--palette-ink-amber:var(--amber-ink,var(--amber));--palette-ink-bad:var(--red-ink,var(--red));--palette-ink-blue:var(--blue-ink,var(--blue));--palette-ink-brand:var(--brand-ink,var(--brand));--palette-ink-cyan:var(--cyan-ink,var(--cyan));--palette-ink-ember:var(--ember-ink,var(--ember));--palette-ink-green:var(--green-ink,var(--green));--palette-ink-indigo:var(--indigo-ink,var(--indigo));--palette-ink-lime:var(--lime-ink,var(--lime));--palette-ink-ok:var(--green-ink,var(--green));--palette-ink-orchid:var(--orchid-ink,var(--orchid));--palette-ink-panel:var(--panel-ink,var(--panel));--palette-ink-panel2:var(--panel2-ink,var(--panel2));--palette-ink-pink:var(--pink-ink,var(--pink));--palette-ink-primary:var(--primary-ink,var(--primary));--palette-ink-quaternary:var(--quaternary-ink,var(--quaternary));--palette-ink-red:var(--red-ink,var(--red));--palette-ink-secondary:var(--secondary-ink,var(--secondary));--palette-ink-teal:var(--teal-ink,var(--teal));--palette-ink-teal-d:var(--teal-d-ink,var(--teal-d));--palette-ink-tertiary:var(--tertiary-ink,var(--tertiary));--palette-ink-txt:var(--txt-ink,var(--txt));--palette-ink-txt2:var(--txt2-ink,var(--txt2));--palette-ink-txt3:var(--txt3-ink,var(--txt3));--palette-ink-violet:var(--violet-ink,var(--violet));--palette-ink-void:var(--void-ink,var(--void));--palette-ink-warn:var(--amber-ink,var(--amber));--palette-38e5ce:var(--teal);--palette-08907f:var(--teal);--palette-078474:var(--teal);--palette-ff7a45:var(--ember);--palette-dc5019:var(--ember);--palette-cc4a17:var(--ember);--palette-ff4868:var(--red);--palette-d01e3e:var(--red);--palette-ffb547:var(--amber);--palette-b06900:var(--amber);--palette-a86400:var(--amber);--palette-a98dff:var(--violet);--palette-6747d6:var(--violet);--palette-62a0ff:var(--blue);--palette-1c5bd3:var(--blue);--palette-2e6fe0:var(--blue);--palette-40e391:var(--green);--palette-0e8c4c:var(--green);--palette-0d8548:var(--green);--palette-ff5fa2:var(--pink);--palette-c92c74:var(--pink);--palette-d08cff:var(--orchid);--palette-9238c8:var(--orchid);--palette-b6e35a:var(--lime);--palette-5a8a00:var(--lime);--palette-538000:var(--lime);--palette-8c8cff:var(--indigo);--palette-4747d1:var(--indigo);--palette-4fd1e8:var(--cyan);--palette-0a88a8:var(--cyan);--palette-097e9c:var(--cyan);--palette-e9edf3:var(--txt);--palette-0d1322:var(--txt);--palette-98a1b3:var(--txt2);--palette-8a93a6:var(--txt2);--palette-434c61:var(--txt2);--palette-566074:var(--txt2);--palette-5b6477:var(--txt3);--palette-6c7589:var(--txt3);--palette-7a8396:var(--txt3);--palette-060a12:var(--panel);--palette-0a0f1a:var(--panel2);--palette-0c1220:var(--panel2);--palette-141a24:var(--panel2);--palette-f2f4f8:var(--panel2);--palette-02040a:var(--void);--palette-e8ecf1:var(--void);--palette-13a393:var(--teal-d);--palette-affff3:var(--teal-d);--palette-8ff3e5:var(--teal-d);--palette-rgb-56-229-206:0,174,151;--palette-rgb-8-144-127:0,174,151;--palette-rgb-7-132-116:0,174,151;--palette-rgb-255-122-69:243,91,21;--palette-rgb-220-80-25:243,91,21;--palette-rgb-204-74-23:243,91,21;--palette-rgb-255-72-104:220,38,38;--palette-rgb-208-30-62:220,38,38;--palette-rgb-255-181-71:138,75,0;--palette-rgb-176-105-0:138,75,0;--palette-rgb-168-100-0:138,75,0;--palette-rgb-169-141-255:102,205,240;--palette-rgb-103-71-214:102,205,240;--palette-rgb-98-160-255:0,173,230;--palette-rgb-28-91-211:0,173,230;--palette-rgb-46-111-224:0,173,230;--palette-rgb-64-227-145:46,125,50;--palette-rgb-14-140-76:46,125,50;--palette-rgb-13-133-72:46,125,50;--palette-rgb-255-95-162:102,205,240;--palette-rgb-201-44-116:102,205,240;--palette-rgb-208-140-255:102,205,240;--palette-rgb-146-56-200:102,205,240;--palette-rgb-182-227-90:102,205,240;--palette-rgb-90-138-0:102,205,240;--palette-rgb-83-128-0:102,205,240;--palette-rgb-140-140-255:0,0,0;--palette-rgb-71-71-209:0,0,0;--palette-rgb-79-209-232:102,205,240;--palette-rgb-10-136-168:102,205,240;--palette-rgb-9-126-156:102,205,240;--palette-rgb-233-237-243:0,0,0;--palette-rgb-13-19-34:0,0,0;--palette-rgb-152-161-179:51,51,51;--palette-rgb-138-147-166:51,51,51;--palette-rgb-67-76-97:51,51,51;--palette-rgb-86-96-116:51,51,51;--palette-rgb-91-100-119:85,85,85;--palette-rgb-108-117-137:85,85,85;--palette-rgb-122-131-150:85,85,85;--palette-rgb-6-10-18:255,255,255;--palette-rgb-10-15-26:242,245,247;--palette-rgb-12-18-32:242,245,247;--palette-rgb-20-26-36:242,245,247;--palette-rgb-242-244-248:242,245,247;--palette-rgb-2-4-10:255,255,255;--palette-rgb-232-236-241:255,255,255;--palette-rgb-19-163-147:0,107,143;--palette-rgb-175-255-243:0,107,143;--palette-rgb-143-243-229:0,107,143;--palette-rgb-255-255-255:0,0,0;--palette-rgb-12-20-36:0,0,0;--palette-rgb-255-90-50:243,91,21;--brand-gradient:linear-gradient(120deg,var(--brand-blue) 0%,var(--brand-indigo) 70%,var(--brand-violet) 100%)}
+html[data-palette="ah"].light .frame:has(svg.hld){--amber:var(--quaternary);--palette-rgb-255-181-71:0,107,143}
+html[data-palette="ah"]:not(.light){--void:#0B0B0B;--panel:#141414;--panel2:#1F1F1F;--txt:#FFFFFF;--txt2:#CCCCCC;--txt3:#A6A6A6;--blue:#00ADE6;--teal:#00AE97;--teal-d:#006B8F;--violet:#66CDF0;--indigo:#66CDF0;--cyan:#66CDF0;--green:#6FD08C;--red:#DC2626;--ember:#F35B15;--amber:#FFCD70;--pink:#66CDF0;--orchid:#66CDF0;--lime:#66CDF0;--line:#7FD0F222;--line2:#7FD0F240;--line3:#7FD0F266;--dot:#7FD0F21C;--shade:#00000070;--blank:#000000;--paper:#141414;--paper2:#1F1F1F;--ink:#FFFFFF;--ink2:#CCCCCC;--brand:#00ADE6;--brand-blue:#00ADE6;--brand-teal:#006B8F;--brand-violet:#66CDF0;--brand-indigo:#66CDF0;--brand-cyan:#66CDF0;--primary:#00ADE6;--secondary:#66CDF0;--tertiary:#66CDF0;--quaternary:#66CDF0;--on-accent:#000000;--tint-blue:#103C58;--tint-teal:#103C58;--tint-violet:#16384A;--tint-indigo:#262626;--blue-ink:#66CDF0;--teal-ink:#00AE97;--teal-d-ink:#66CDF0;--violet-ink:#66CDF0;--indigo-ink:#66CDF0;--cyan-ink:#66CDF0;--pink-ink:#66CDF0;--orchid-ink:#66CDF0;--primary-ink:#66CDF0;--secondary-ink:#66CDF0;--tertiary-ink:#66CDF0;--quaternary-ink:#66CDF0;--brand-ink:#00ADE6;--lime-ink:#66CDF0;--green-ink:#6FD08C;--red-ink:#FF9695;--ember-ink:#F35B15;--on-blue:#000000;--on-teal:#000000;--on-violet:#000000;--on-cyan:#000000;--on-indigo:#000000;--accent:var(--primary);--ok:var(--green);--bad:var(--red);--warn:var(--amber);--palette-ink-accent:var(--primary-ink,var(--primary));--palette-ink-amber:var(--amber-ink,var(--amber));--palette-ink-bad:var(--red-ink,var(--red));--palette-ink-blue:var(--blue-ink,var(--blue));--palette-ink-brand:var(--brand-ink,var(--brand));--palette-ink-cyan:var(--cyan-ink,var(--cyan));--palette-ink-ember:var(--ember-ink,var(--ember));--palette-ink-green:var(--green-ink,var(--green));--palette-ink-indigo:var(--indigo-ink,var(--indigo));--palette-ink-lime:var(--lime-ink,var(--lime));--palette-ink-ok:var(--green-ink,var(--green));--palette-ink-orchid:var(--orchid-ink,var(--orchid));--palette-ink-panel:var(--panel-ink,var(--panel));--palette-ink-panel2:var(--panel2-ink,var(--panel2));--palette-ink-pink:var(--pink-ink,var(--pink));--palette-ink-primary:var(--primary-ink,var(--primary));--palette-ink-quaternary:var(--quaternary-ink,var(--quaternary));--palette-ink-red:var(--red-ink,var(--red));--palette-ink-secondary:var(--secondary-ink,var(--secondary));--palette-ink-teal:var(--teal-ink,var(--teal));--palette-ink-teal-d:var(--teal-d-ink,var(--teal-d));--palette-ink-tertiary:var(--tertiary-ink,var(--tertiary));--palette-ink-txt:var(--txt-ink,var(--txt));--palette-ink-txt2:var(--txt2-ink,var(--txt2));--palette-ink-txt3:var(--txt3-ink,var(--txt3));--palette-ink-violet:var(--violet-ink,var(--violet));--palette-ink-void:var(--void-ink,var(--void));--palette-ink-warn:var(--amber-ink,var(--amber));--palette-38e5ce:var(--teal);--palette-08907f:var(--teal);--palette-078474:var(--teal);--palette-ff7a45:var(--ember);--palette-dc5019:var(--ember);--palette-cc4a17:var(--ember);--palette-ff4868:var(--red);--palette-d01e3e:var(--red);--palette-ffb547:var(--amber);--palette-b06900:var(--amber);--palette-a86400:var(--amber);--palette-a98dff:var(--violet);--palette-6747d6:var(--violet);--palette-62a0ff:var(--blue);--palette-1c5bd3:var(--blue);--palette-2e6fe0:var(--blue);--palette-40e391:var(--green);--palette-0e8c4c:var(--green);--palette-0d8548:var(--green);--palette-ff5fa2:var(--pink);--palette-c92c74:var(--pink);--palette-d08cff:var(--orchid);--palette-9238c8:var(--orchid);--palette-b6e35a:var(--lime);--palette-5a8a00:var(--lime);--palette-538000:var(--lime);--palette-8c8cff:var(--indigo);--palette-4747d1:var(--indigo);--palette-4fd1e8:var(--cyan);--palette-0a88a8:var(--cyan);--palette-097e9c:var(--cyan);--palette-e9edf3:var(--txt);--palette-0d1322:var(--txt);--palette-98a1b3:var(--txt2);--palette-8a93a6:var(--txt2);--palette-434c61:var(--txt2);--palette-566074:var(--txt2);--palette-5b6477:var(--txt3);--palette-6c7589:var(--txt3);--palette-7a8396:var(--txt3);--palette-060a12:var(--panel);--palette-0a0f1a:var(--panel2);--palette-0c1220:var(--panel2);--palette-141a24:var(--panel2);--palette-f2f4f8:var(--panel2);--palette-02040a:var(--void);--palette-e8ecf1:var(--void);--palette-13a393:var(--teal-d);--palette-affff3:var(--teal-d);--palette-8ff3e5:var(--teal-d);--palette-rgb-56-229-206:0,174,151;--palette-rgb-8-144-127:0,174,151;--palette-rgb-7-132-116:0,174,151;--palette-rgb-255-122-69:243,91,21;--palette-rgb-220-80-25:243,91,21;--palette-rgb-204-74-23:243,91,21;--palette-rgb-255-72-104:220,38,38;--palette-rgb-208-30-62:220,38,38;--palette-rgb-255-181-71:255,205,112;--palette-rgb-176-105-0:255,205,112;--palette-rgb-168-100-0:255,205,112;--palette-rgb-169-141-255:102,205,240;--palette-rgb-103-71-214:102,205,240;--palette-rgb-98-160-255:0,173,230;--palette-rgb-28-91-211:0,173,230;--palette-rgb-46-111-224:0,173,230;--palette-rgb-64-227-145:111,208,140;--palette-rgb-14-140-76:111,208,140;--palette-rgb-13-133-72:111,208,140;--palette-rgb-255-95-162:102,205,240;--palette-rgb-201-44-116:102,205,240;--palette-rgb-208-140-255:102,205,240;--palette-rgb-146-56-200:102,205,240;--palette-rgb-182-227-90:102,205,240;--palette-rgb-90-138-0:102,205,240;--palette-rgb-83-128-0:102,205,240;--palette-rgb-140-140-255:102,205,240;--palette-rgb-71-71-209:102,205,240;--palette-rgb-79-209-232:102,205,240;--palette-rgb-10-136-168:102,205,240;--palette-rgb-9-126-156:102,205,240;--palette-rgb-233-237-243:255,255,255;--palette-rgb-13-19-34:255,255,255;--palette-rgb-152-161-179:204,204,204;--palette-rgb-138-147-166:204,204,204;--palette-rgb-67-76-97:204,204,204;--palette-rgb-86-96-116:204,204,204;--palette-rgb-91-100-119:166,166,166;--palette-rgb-108-117-137:166,166,166;--palette-rgb-122-131-150:166,166,166;--palette-rgb-6-10-18:20,20,20;--palette-rgb-10-15-26:31,31,31;--palette-rgb-12-18-32:31,31,31;--palette-rgb-20-26-36:31,31,31;--palette-rgb-242-244-248:31,31,31;--palette-rgb-2-4-10:11,11,11;--palette-rgb-232-236-241:11,11,11;--palette-rgb-19-163-147:0,107,143;--palette-rgb-175-255-243:0,107,143;--palette-rgb-143-243-229:0,107,143;--palette-rgb-255-255-255:255,255,255;--palette-rgb-12-20-36:255,255,255;--palette-rgb-255-90-50:243,91,21;--brand-gradient:linear-gradient(120deg,var(--brand-blue) 0%,var(--brand-indigo) 70%,var(--brand-violet) 100%)}
+html[data-palette="ah"]:not(.light) .frame:has(svg.hld){--amber:var(--quaternary);--palette-rgb-255-181-71:102,205,240}
 html[data-palette]:not([data-palette="base"]) .c-teal{--palette-ink-c:var(--teal-ink,var(--teal))}
 html[data-palette]:not([data-palette="base"]) .c-ember{--palette-ink-c:var(--ember-ink,var(--ember))}
 html[data-palette]:not([data-palette="base"]) .c-red{--palette-ink-c:var(--red-ink,var(--red))}
@@ -2333,7 +2471,7 @@ html[data-palette]:not([data-palette="base"]) .c-lit{--palette-ink-c:var(--palet
     "credits": ""
   }
 }</script>
-<script type="application/json" id="deck-palettes">{"palettes": {"base": {"label": "Base", "defaultMode": "dark", "treatment": "heritage", "modes": {}}, "epam-official": {"label": "EPAM Official", "defaultMode": "dark", "treatment": "gradient", "modes": {"light": {"void": "#F2F2F2", "panel": "#FFFFFF", "panel2": "#FBFAFA", "txt": "#060606", "txt2": "#505050", "txt3": "#686868", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#03815B", "red": "#B93813", "ember": "#CB3E01", "amber": "#956000", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#03815B", "line": "#0606061A", "line2": "#0606062E", "line3": "#0606064D", "dot": "#06060616", "shade": "#06060624", "blank": "#000000", "paper": "#FBFAFA", "paper2": "#EFF6FF", "ink": "#060606", "ink2": "#505050", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#418DFF", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#3055DA", "on-accent": "#060606", "tint-blue": "#D9E8FF", "tint-teal": "#EFF9FA", "tint-violet": "#F5F0FF", "tint-indigo": "#EFF6FF", "blue-ink": "#225EC9", "teal-ink": "#107E8D", "teal-d-ink": "#0C6571", "violet-ink": "#8353D2", "indigo-ink": "#3055DA", "cyan-ink": "#007A95", "pink-ink": "#8353D2", "orchid-ink": "#8353D2", "primary-ink": "#225EC9", "secondary-ink": "#107E8D", "tertiary-ink": "#8353D2", "quaternary-ink": "#3055DA", "brand-ink": "#007A95", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}, "dark": {"void": "#060606", "panel": "#101114", "panel2": "#1B1D23", "txt": "#FFFFFF", "txt2": "#A0A0A0", "txt3": "#A0A0A0", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#61E2BB", "red": "#FF947A", "ember": "#F3A376", "amber": "#EEC279", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#61E2BB", "line": "#FFFFFF1A", "line2": "#FFFFFF2E", "line3": "#FFFFFF4D", "dot": "#FFFFFF12", "shade": "#00000070", "blank": "#000000", "paper": "#1B1D23", "paper2": "#192238", "ink": "#FFFFFF", "ink2": "#A0A0A0", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#418DFF", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#3055DA", "on-accent": "#060606", "tint-blue": "#192A43", "tint-teal": "#122D32", "tint-violet": "#2B203D", "tint-indigo": "#202648", "blue-ink": "#418DFF", "teal-ink": "#5DC4CE", "teal-d-ink": "#38A9B6", "violet-ink": "#BE9AEF", "indigo-ink": "#9AAEFF", "cyan-ink": "#55D6F2", "pink-ink": "#BE9AEF", "orchid-ink": "#BE9AEF", "primary-ink": "#418DFF", "secondary-ink": "#5DC4CE", "tertiary-ink": "#BE9AEF", "quaternary-ink": "#9AAEFF", "brand-ink": "#55D6F2", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}}}, "epam-ai": {"label": "EPAM AI", "defaultMode": "light", "treatment": "solid", "modes": {"light": {"void": "#EEF0F5", "panel": "#FFFFFF", "panel2": "#FBFAFA", "txt": "#060606", "txt2": "#4A5A7A", "txt3": "#626975", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#03815B", "red": "#B93813", "ember": "#CB3E01", "amber": "#956000", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#03815B", "line": "#E2E8F0", "line2": "#C8D3E4", "line3": "#9CAFC8", "dot": "#4A5A7A21", "shade": "#263C5C24", "blank": "#000000", "paper": "#FBFAFA", "paper2": "#EFF6FF", "ink": "#060606", "ink2": "#4A5A7A", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#3055DA", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#418DFF", "on-accent": "#FFFFFF", "tint-blue": "#D9E8FF", "tint-teal": "#EFF9FA", "tint-violet": "#F5F0FF", "tint-indigo": "#EFF6FF", "blue-ink": "#225EC9", "teal-ink": "#107E8D", "teal-d-ink": "#0C6571", "violet-ink": "#8353D2", "indigo-ink": "#3055DA", "cyan-ink": "#007A95", "pink-ink": "#8353D2", "orchid-ink": "#8353D2", "primary-ink": "#3055DA", "secondary-ink": "#107E8D", "tertiary-ink": "#8353D2", "quaternary-ink": "#225EC9", "brand-ink": "#007A95", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}, "dark": {"void": "#151521", "panel": "#1E1E2E", "panel2": "#28283A", "txt": "#FFFFFF", "txt2": "#C4CBD6", "txt3": "#9CA5B5", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#61E2BB", "red": "#FF947A", "ember": "#F3A376", "amber": "#EEC279", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#61E2BB", "line": "#FFFFFF1A", "line2": "#FFFFFF2E", "line3": "#FFFFFF4D", "dot": "#FFFFFF12", "shade": "#00000070", "blank": "#000000", "paper": "#1B1D23", "paper2": "#192238", "ink": "#FFFFFF", "ink2": "#C4CBD6", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#009CBE", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#418DFF", "on-accent": "#060606", "tint-blue": "#192A43", "tint-teal": "#122D32", "tint-violet": "#2B203D", "tint-indigo": "#202648", "blue-ink": "#70AAFF", "teal-ink": "#5DC4CE", "teal-d-ink": "#38A9B6", "violet-ink": "#BE9AEF", "indigo-ink": "#9AAEFF", "cyan-ink": "#55D6F2", "pink-ink": "#BE9AEF", "orchid-ink": "#BE9AEF", "primary-ink": "#55D6F2", "secondary-ink": "#5DC4CE", "tertiary-ink": "#BE9AEF", "quaternary-ink": "#70AAFF", "brand-ink": "#55D6F2", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}}}, "epam-github": {"label": "EPAM GitHub", "defaultMode": "light", "treatment": "solid", "modes": {"light": {"void": "#F4F6FA", "panel": "#FFFFFF", "panel2": "#F4F6FA", "txt": "#101522", "txt2": "#596273", "txt3": "#666F80", "blue": "#2F68FF", "teal": "#0B8D96", "teal-d": "#0B8D96", "violet": "#7B50D6", "indigo": "#194ED4", "cyan": "#009DB6", "green": "#1D7C56", "red": "#B93C4B", "ember": "#AC4E20", "amber": "#9A5500", "pink": "#7B50D6", "orchid": "#7B50D6", "lime": "#1D7C56", "line": "#DCE1EA", "line2": "#BDC7D8", "line3": "#95A3BA", "dot": "#59627321", "shade": "#1223461A", "blank": "#000000", "paper": "#FFFFFF", "paper2": "#EDF4FF", "ink": "#101522", "ink2": "#596273", "brand": "#2F68FF", "brand-blue": "#2F68FF", "brand-teal": "#0B8D96", "brand-violet": "#7B50D6", "brand-indigo": "#194ED4", "brand-cyan": "#009DB6", "primary": "#2F68FF", "secondary": "#0B8D96", "tertiary": "#7B50D6", "quaternary": "#194ED4", "on-accent": "#FFFFFF", "tint-blue": "#E8F1FF", "tint-teal": "#DFF0F3", "tint-violet": "#EAE9FF", "tint-indigo": "#E5EDFF", "blue-ink": "#194ED4", "teal-ink": "#08777E", "teal-d-ink": "#08777E", "violet-ink": "#7B50D6", "indigo-ink": "#194ED4", "cyan-ink": "#00738A", "pink-ink": "#7B50D6", "orchid-ink": "#7B50D6", "primary-ink": "#194ED4", "secondary-ink": "#08777E", "tertiary-ink": "#7B50D6", "quaternary-ink": "#194ED4", "brand-ink": "#194ED4", "on-blue": "#FFFFFF", "on-teal": "#050B1B", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#050B1B"}, "dark": {"void": "#050B1B", "panel": "#07132F", "panel2": "#142344", "txt": "#FFFFFF", "txt2": "#C2CCE0", "txt3": "#A4B2CD", "blue": "#2F68FF", "teal": "#0B8D96", "teal-d": "#0B8D96", "violet": "#7B50D6", "indigo": "#194ED4", "cyan": "#009DB6", "green": "#63D9A9", "red": "#FF9AA6", "ember": "#FFAA7E", "amber": "#F3C175", "pink": "#7B50D6", "orchid": "#7B50D6", "lime": "#63D9A9", "line": "#FFFFFF1A", "line2": "#FFFFFF2E", "line3": "#FFFFFF4D", "dot": "#FFFFFF12", "shade": "#00000070", "blank": "#000000", "paper": "#07132F", "paper2": "#172C52", "ink": "#FFFFFF", "ink2": "#C2CCE0", "brand": "#2F68FF", "brand-blue": "#2F68FF", "brand-teal": "#0B8D96", "brand-violet": "#7B50D6", "brand-indigo": "#194ED4", "brand-cyan": "#009DB6", "primary": "#2F68FF", "secondary": "#0B8D96", "tertiary": "#7B50D6", "quaternary": "#194ED4", "on-accent": "#FFFFFF", "tint-blue": "#172C52", "tint-teal": "#12363F", "tint-violet": "#292147", "tint-indigo": "#1C2955", "blue-ink": "#79A4FF", "teal-ink": "#58D2D5", "teal-d-ink": "#58D2D5", "violet-ink": "#BCA5FF", "indigo-ink": "#92B0FF", "cyan-ink": "#52CEE1", "pink-ink": "#BCA5FF", "orchid-ink": "#BCA5FF", "primary-ink": "#79A4FF", "secondary-ink": "#58D2D5", "tertiary-ink": "#BCA5FF", "quaternary-ink": "#92B0FF", "brand-ink": "#79A4FF", "on-blue": "#FFFFFF", "on-teal": "#050B1B", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#050B1B"}}}, "ah-one-ai": {"label": "Ahold Delhaize ONE AI", "defaultMode": "light", "treatment": "solid", "modes": {"light": {"void": "#F9FAFB", "panel": "#F9FAFB", "panel2": "#EFF8F0", "txt": "#005555", "txt2": "#346462", "txt3": "#4D6D68", "blue": "#00C81E", "teal": "#005555", "teal-d": "#005555", "violet": "#B2EEBB", "indigo": "#005555", "cyan": "#B2EEBB", "green": "#00C81E", "red": "#DC2626", "ember": "#00C81E", "amber": "#875300", "pink": "#B2EEBB", "orchid": "#B2EEBB", "lime": "#C8F000", "line": "#00555522", "line2": "#00555540", "line3": "#00555566", "dot": "#0055551C", "shade": "#00555520", "blank": "#000000", "paper": "#F9FAFB", "paper2": "#E9F7EC", "ink": "#005555", "ink2": "#346462", "brand": "#005555", "brand-blue": "#00C81E", "brand-teal": "#005555", "brand-violet": "#C8F000", "brand-indigo": "#005555", "brand-cyan": "#B2EEBB", "primary": "#00C81E", "secondary": "#B2EEBB", "tertiary": "#C8F000", "quaternary": "#005555", "on-accent": "#081F20", "tint-blue": "#DEF5E2", "tint-teal": "#E6F1EF", "tint-violet": "#EAF5D5", "tint-indigo": "#E8F2E7", "blue-ink": "#007426", "teal-ink": "#005555", "teal-d-ink": "#005555", "violet-ink": "#276442", "indigo-ink": "#005555", "cyan-ink": "#276442", "pink-ink": "#276442", "orchid-ink": "#276442", "primary-ink": "#007426", "secondary-ink": "#276442", "tertiary-ink": "#4C6200", "quaternary-ink": "#005555", "brand-ink": "#005555", "on-blue": "#081F20", "on-teal": "#F9FAFB", "on-violet": "#081F20", "on-indigo": "#F9FAFB", "on-cyan": "#081F20", "red-ink": "#B91C1C", "green-ink": "#007426", "ember-ink": "#007426", "lime-ink": "#4C6200"}, "dark": {"void": "#081F20", "panel": "#102D2D", "panel2": "#173938", "txt": "#F9FAFB", "txt2": "#B9D5CF", "txt3": "#A2C4BD", "blue": "#00C81E", "teal": "#005555", "teal-d": "#005555", "violet": "#B2EEBB", "indigo": "#005555", "cyan": "#B2EEBB", "green": "#00C81E", "red": "#DC2626", "ember": "#00C81E", "amber": "#FFCD70", "pink": "#B2EEBB", "orchid": "#B2EEBB", "lime": "#C8F000", "line": "#B2EEBB22", "line2": "#B2EEBB40", "line3": "#B2EEBB66", "dot": "#B2EEBB1C", "shade": "#00000070", "blank": "#000000", "paper": "#102D2D", "paper2": "#173938", "ink": "#F9FAFB", "ink2": "#B9D5CF", "brand": "#B2EEBB", "brand-blue": "#00C81E", "brand-teal": "#005555", "brand-violet": "#C8F000", "brand-indigo": "#005555", "brand-cyan": "#B2EEBB", "primary": "#00C81E", "secondary": "#B2EEBB", "tertiary": "#C8F000", "quaternary": "#005555", "on-accent": "#081F20", "tint-blue": "#17432B", "tint-teal": "#164541", "tint-violet": "#354722", "tint-indigo": "#1E3D36", "blue-ink": "#69E681", "teal-ink": "#79CFC1", "teal-d-ink": "#79CFC1", "violet-ink": "#B2EEBB", "indigo-ink": "#79CFC1", "cyan-ink": "#B2EEBB", "pink-ink": "#B2EEBB", "orchid-ink": "#B2EEBB", "primary-ink": "#69E681", "secondary-ink": "#B2EEBB", "tertiary-ink": "#C8F000", "quaternary-ink": "#79CFC1", "brand-ink": "#B2EEBB", "on-blue": "#081F20", "on-teal": "#F9FAFB", "on-violet": "#081F20", "on-indigo": "#F9FAFB", "on-cyan": "#081F20", "red-ink": "#FF9695", "green-ink": "#69E681", "ember-ink": "#69E681", "lime-ink": "#C8F000"}}}}, "hexRoles": {"38e5ce": "teal", "08907f": "teal", "078474": "teal", "ff7a45": "ember", "dc5019": "ember", "cc4a17": "ember", "ff4868": "red", "d01e3e": "red", "ffb547": "amber", "b06900": "amber", "a86400": "amber", "a98dff": "violet", "6747d6": "violet", "62a0ff": "blue", "1c5bd3": "blue", "2e6fe0": "blue", "40e391": "green", "0e8c4c": "green", "0d8548": "green", "ff5fa2": "pink", "c92c74": "pink", "d08cff": "orchid", "9238c8": "orchid", "b6e35a": "lime", "5a8a00": "lime", "538000": "lime", "8c8cff": "indigo", "4747d1": "indigo", "4fd1e8": "cyan", "0a88a8": "cyan", "097e9c": "cyan", "e9edf3": "txt", "0d1322": "txt", "98a1b3": "txt2", "8a93a6": "txt2", "434c61": "txt2", "566074": "txt2", "5b6477": "txt3", "6c7589": "txt3", "7a8396": "txt3", "060a12": "panel", "0a0f1a": "panel2", "0c1220": "panel2", "141a24": "panel2", "f2f4f8": "panel2", "02040a": "void", "e8ecf1": "void", "13a393": "teal-d", "affff3": "teal-d", "8ff3e5": "teal-d"}, "rgbRoles": {"56,229,206": "teal", "8,144,127": "teal", "7,132,116": "teal", "255,122,69": "ember", "220,80,25": "ember", "204,74,23": "ember", "255,72,104": "red", "208,30,62": "red", "255,181,71": "amber", "176,105,0": "amber", "168,100,0": "amber", "169,141,255": "violet", "103,71,214": "violet", "98,160,255": "blue", "28,91,211": "blue", "46,111,224": "blue", "64,227,145": "green", "14,140,76": "green", "13,133,72": "green", "255,95,162": "pink", "201,44,116": "pink", "208,140,255": "orchid", "146,56,200": "orchid", "182,227,90": "lime", "90,138,0": "lime", "83,128,0": "lime", "140,140,255": "indigo", "71,71,209": "indigo", "79,209,232": "cyan", "10,136,168": "cyan", "9,126,156": "cyan", "233,237,243": "txt", "13,19,34": "txt", "152,161,179": "txt2", "138,147,166": "txt2", "67,76,97": "txt2", "86,96,116": "txt2", "91,100,119": "txt3", "108,117,137": "txt3", "122,131,150": "txt3", "6,10,18": "panel", "10,15,26": "panel2", "12,18,32": "panel2", "20,26,36": "panel2", "242,244,248": "panel2", "2,4,10": "void", "232,236,241": "void", "19,163,147": "teal-d", "175,255,243": "teal-d", "143,243,229": "teal-d", "255,255,255": "txt", "12,20,36": "txt", "255,90,50": "ember"}, "artifactScope": "design"}</script>
+<script type="application/json" id="deck-palettes">{"palettes": {"base": {"label": "Base", "defaultMode": "dark", "treatment": "heritage", "modes": {}}, "epam-official": {"label": "EPAM Official", "defaultMode": "dark", "treatment": "gradient", "modes": {"light": {"void": "#F2F2F2", "panel": "#FFFFFF", "panel2": "#FBFAFA", "txt": "#060606", "txt2": "#505050", "txt3": "#686868", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#03815B", "red": "#B93813", "ember": "#CB3E01", "amber": "#956000", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#03815B", "line": "#0606061A", "line2": "#0606062E", "line3": "#0606064D", "dot": "#06060616", "shade": "#06060624", "blank": "#000000", "paper": "#FBFAFA", "paper2": "#EFF6FF", "ink": "#060606", "ink2": "#505050", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#418DFF", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#3055DA", "on-accent": "#060606", "tint-blue": "#D9E8FF", "tint-teal": "#EFF9FA", "tint-violet": "#F5F0FF", "tint-indigo": "#EFF6FF", "blue-ink": "#225EC9", "teal-ink": "#107E8D", "teal-d-ink": "#0C6571", "violet-ink": "#8353D2", "indigo-ink": "#3055DA", "cyan-ink": "#007A95", "pink-ink": "#8353D2", "orchid-ink": "#8353D2", "primary-ink": "#225EC9", "secondary-ink": "#107E8D", "tertiary-ink": "#8353D2", "quaternary-ink": "#3055DA", "brand-ink": "#007A95", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}, "dark": {"void": "#060606", "panel": "#101114", "panel2": "#1B1D23", "txt": "#FFFFFF", "txt2": "#A0A0A0", "txt3": "#A0A0A0", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#61E2BB", "red": "#FF947A", "ember": "#F3A376", "amber": "#EEC279", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#61E2BB", "line": "#FFFFFF1A", "line2": "#FFFFFF2E", "line3": "#FFFFFF4D", "dot": "#FFFFFF12", "shade": "#00000070", "blank": "#000000", "paper": "#1B1D23", "paper2": "#192238", "ink": "#FFFFFF", "ink2": "#A0A0A0", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#418DFF", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#3055DA", "on-accent": "#060606", "tint-blue": "#192A43", "tint-teal": "#122D32", "tint-violet": "#2B203D", "tint-indigo": "#202648", "blue-ink": "#418DFF", "teal-ink": "#5DC4CE", "teal-d-ink": "#38A9B6", "violet-ink": "#BE9AEF", "indigo-ink": "#9AAEFF", "cyan-ink": "#55D6F2", "pink-ink": "#BE9AEF", "orchid-ink": "#BE9AEF", "primary-ink": "#418DFF", "secondary-ink": "#5DC4CE", "tertiary-ink": "#BE9AEF", "quaternary-ink": "#9AAEFF", "brand-ink": "#55D6F2", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}}}, "epam-ai": {"label": "EPAM AI", "defaultMode": "light", "treatment": "solid", "modes": {"light": {"void": "#EEF0F5", "panel": "#FFFFFF", "panel2": "#FBFAFA", "txt": "#060606", "txt2": "#4A5A7A", "txt3": "#626975", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#03815B", "red": "#B93813", "ember": "#CB3E01", "amber": "#956000", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#03815B", "line": "#E2E8F0", "line2": "#C8D3E4", "line3": "#9CAFC8", "dot": "#4A5A7A21", "shade": "#263C5C24", "blank": "#000000", "paper": "#FBFAFA", "paper2": "#EFF6FF", "ink": "#060606", "ink2": "#4A5A7A", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#3055DA", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#418DFF", "on-accent": "#FFFFFF", "tint-blue": "#D9E8FF", "tint-teal": "#EFF9FA", "tint-violet": "#F5F0FF", "tint-indigo": "#EFF6FF", "blue-ink": "#225EC9", "teal-ink": "#107E8D", "teal-d-ink": "#0C6571", "violet-ink": "#8353D2", "indigo-ink": "#3055DA", "cyan-ink": "#007A95", "pink-ink": "#8353D2", "orchid-ink": "#8353D2", "primary-ink": "#3055DA", "secondary-ink": "#107E8D", "tertiary-ink": "#8353D2", "quaternary-ink": "#225EC9", "brand-ink": "#007A95", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}, "dark": {"void": "#151521", "panel": "#1E1E2E", "panel2": "#28283A", "txt": "#FFFFFF", "txt2": "#C4CBD6", "txt3": "#9CA5B5", "blue": "#418DFF", "teal": "#107E8D", "teal-d": "#107E8D", "violet": "#8353D2", "indigo": "#3055DA", "cyan": "#009CBE", "green": "#61E2BB", "red": "#FF947A", "ember": "#F3A376", "amber": "#EEC279", "pink": "#8353D2", "orchid": "#8353D2", "lime": "#61E2BB", "line": "#FFFFFF1A", "line2": "#FFFFFF2E", "line3": "#FFFFFF4D", "dot": "#FFFFFF12", "shade": "#00000070", "blank": "#000000", "paper": "#1B1D23", "paper2": "#192238", "ink": "#FFFFFF", "ink2": "#C4CBD6", "brand": "#009CBE", "brand-blue": "#418DFF", "brand-teal": "#107E8D", "brand-violet": "#8353D2", "brand-indigo": "#3055DA", "brand-cyan": "#009CBE", "primary": "#009CBE", "secondary": "#107E8D", "tertiary": "#8353D2", "quaternary": "#418DFF", "on-accent": "#060606", "tint-blue": "#192A43", "tint-teal": "#122D32", "tint-violet": "#2B203D", "tint-indigo": "#202648", "blue-ink": "#70AAFF", "teal-ink": "#5DC4CE", "teal-d-ink": "#38A9B6", "violet-ink": "#BE9AEF", "indigo-ink": "#9AAEFF", "cyan-ink": "#55D6F2", "pink-ink": "#BE9AEF", "orchid-ink": "#BE9AEF", "primary-ink": "#55D6F2", "secondary-ink": "#5DC4CE", "tertiary-ink": "#BE9AEF", "quaternary-ink": "#70AAFF", "brand-ink": "#55D6F2", "on-blue": "#060606", "on-teal": "#FFFFFF", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#060606"}}}, "epam-github": {"label": "EPAM GitHub", "defaultMode": "light", "treatment": "solid", "modes": {"light": {"void": "#F4F6FA", "panel": "#FFFFFF", "panel2": "#F4F6FA", "txt": "#101522", "txt2": "#596273", "txt3": "#666F80", "blue": "#2F68FF", "teal": "#0B8D96", "teal-d": "#0B8D96", "violet": "#7B50D6", "indigo": "#194ED4", "cyan": "#009DB6", "green": "#1D7C56", "red": "#B93C4B", "ember": "#AC4E20", "amber": "#9A5500", "pink": "#7B50D6", "orchid": "#7B50D6", "lime": "#1D7C56", "line": "#DCE1EA", "line2": "#BDC7D8", "line3": "#95A3BA", "dot": "#59627321", "shade": "#1223461A", "blank": "#000000", "paper": "#FFFFFF", "paper2": "#EDF4FF", "ink": "#101522", "ink2": "#596273", "brand": "#2F68FF", "brand-blue": "#2F68FF", "brand-teal": "#0B8D96", "brand-violet": "#7B50D6", "brand-indigo": "#194ED4", "brand-cyan": "#009DB6", "primary": "#2F68FF", "secondary": "#0B8D96", "tertiary": "#7B50D6", "quaternary": "#194ED4", "on-accent": "#FFFFFF", "tint-blue": "#E8F1FF", "tint-teal": "#DFF0F3", "tint-violet": "#EAE9FF", "tint-indigo": "#E5EDFF", "blue-ink": "#194ED4", "teal-ink": "#08777E", "teal-d-ink": "#08777E", "violet-ink": "#7B50D6", "indigo-ink": "#194ED4", "cyan-ink": "#00738A", "pink-ink": "#7B50D6", "orchid-ink": "#7B50D6", "primary-ink": "#194ED4", "secondary-ink": "#08777E", "tertiary-ink": "#7B50D6", "quaternary-ink": "#194ED4", "brand-ink": "#194ED4", "on-blue": "#FFFFFF", "on-teal": "#050B1B", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#050B1B"}, "dark": {"void": "#050B1B", "panel": "#07132F", "panel2": "#142344", "txt": "#FFFFFF", "txt2": "#C2CCE0", "txt3": "#A4B2CD", "blue": "#2F68FF", "teal": "#0B8D96", "teal-d": "#0B8D96", "violet": "#7B50D6", "indigo": "#194ED4", "cyan": "#009DB6", "green": "#63D9A9", "red": "#FF9AA6", "ember": "#FFAA7E", "amber": "#F3C175", "pink": "#7B50D6", "orchid": "#7B50D6", "lime": "#63D9A9", "line": "#FFFFFF1A", "line2": "#FFFFFF2E", "line3": "#FFFFFF4D", "dot": "#FFFFFF12", "shade": "#00000070", "blank": "#000000", "paper": "#07132F", "paper2": "#172C52", "ink": "#FFFFFF", "ink2": "#C2CCE0", "brand": "#2F68FF", "brand-blue": "#2F68FF", "brand-teal": "#0B8D96", "brand-violet": "#7B50D6", "brand-indigo": "#194ED4", "brand-cyan": "#009DB6", "primary": "#2F68FF", "secondary": "#0B8D96", "tertiary": "#7B50D6", "quaternary": "#194ED4", "on-accent": "#FFFFFF", "tint-blue": "#172C52", "tint-teal": "#12363F", "tint-violet": "#292147", "tint-indigo": "#1C2955", "blue-ink": "#79A4FF", "teal-ink": "#58D2D5", "teal-d-ink": "#58D2D5", "violet-ink": "#BCA5FF", "indigo-ink": "#92B0FF", "cyan-ink": "#52CEE1", "pink-ink": "#BCA5FF", "orchid-ink": "#BCA5FF", "primary-ink": "#79A4FF", "secondary-ink": "#58D2D5", "tertiary-ink": "#BCA5FF", "quaternary-ink": "#92B0FF", "brand-ink": "#79A4FF", "on-blue": "#FFFFFF", "on-teal": "#050B1B", "on-violet": "#FFFFFF", "on-indigo": "#FFFFFF", "on-cyan": "#050B1B"}}}, "ah-one-ai": {"label": "Ahold Delhaize ONE AI", "defaultMode": "light", "treatment": "solid", "modes": {"light": {"void": "#F9FAFB", "panel": "#F9FAFB", "panel2": "#EFF8F0", "txt": "#005555", "txt2": "#346462", "txt3": "#4D6D68", "blue": "#00C81E", "teal": "#005555", "teal-d": "#005555", "violet": "#B2EEBB", "indigo": "#005555", "cyan": "#B2EEBB", "green": "#00C81E", "red": "#DC2626", "ember": "#00C81E", "amber": "#875300", "pink": "#B2EEBB", "orchid": "#B2EEBB", "lime": "#C8F000", "line": "#00555522", "line2": "#00555540", "line3": "#00555566", "dot": "#0055551C", "shade": "#00555520", "blank": "#000000", "paper": "#F9FAFB", "paper2": "#E9F7EC", "ink": "#005555", "ink2": "#346462", "brand": "#005555", "brand-blue": "#00C81E", "brand-teal": "#005555", "brand-violet": "#C8F000", "brand-indigo": "#005555", "brand-cyan": "#B2EEBB", "primary": "#00C81E", "secondary": "#B2EEBB", "tertiary": "#C8F000", "quaternary": "#005555", "on-accent": "#081F20", "tint-blue": "#DEF5E2", "tint-teal": "#E6F1EF", "tint-violet": "#EAF5D5", "tint-indigo": "#E8F2E7", "blue-ink": "#007426", "teal-ink": "#005555", "teal-d-ink": "#005555", "violet-ink": "#276442", "indigo-ink": "#005555", "cyan-ink": "#276442", "pink-ink": "#276442", "orchid-ink": "#276442", "primary-ink": "#007426", "secondary-ink": "#276442", "tertiary-ink": "#4C6200", "quaternary-ink": "#005555", "brand-ink": "#005555", "on-blue": "#081F20", "on-teal": "#F9FAFB", "on-violet": "#081F20", "on-indigo": "#F9FAFB", "on-cyan": "#081F20", "red-ink": "#B91C1C", "green-ink": "#007426", "ember-ink": "#007426", "lime-ink": "#4C6200"}, "dark": {"void": "#081F20", "panel": "#102D2D", "panel2": "#173938", "txt": "#F9FAFB", "txt2": "#B9D5CF", "txt3": "#A2C4BD", "blue": "#00C81E", "teal": "#005555", "teal-d": "#005555", "violet": "#B2EEBB", "indigo": "#005555", "cyan": "#B2EEBB", "green": "#00C81E", "red": "#DC2626", "ember": "#00C81E", "amber": "#FFCD70", "pink": "#B2EEBB", "orchid": "#B2EEBB", "lime": "#C8F000", "line": "#B2EEBB22", "line2": "#B2EEBB40", "line3": "#B2EEBB66", "dot": "#B2EEBB1C", "shade": "#00000070", "blank": "#000000", "paper": "#102D2D", "paper2": "#173938", "ink": "#F9FAFB", "ink2": "#B9D5CF", "brand": "#B2EEBB", "brand-blue": "#00C81E", "brand-teal": "#005555", "brand-violet": "#C8F000", "brand-indigo": "#005555", "brand-cyan": "#B2EEBB", "primary": "#00C81E", "secondary": "#B2EEBB", "tertiary": "#C8F000", "quaternary": "#005555", "on-accent": "#081F20", "tint-blue": "#17432B", "tint-teal": "#164541", "tint-violet": "#354722", "tint-indigo": "#1E3D36", "blue-ink": "#69E681", "teal-ink": "#79CFC1", "teal-d-ink": "#79CFC1", "violet-ink": "#B2EEBB", "indigo-ink": "#79CFC1", "cyan-ink": "#B2EEBB", "pink-ink": "#B2EEBB", "orchid-ink": "#B2EEBB", "primary-ink": "#69E681", "secondary-ink": "#B2EEBB", "tertiary-ink": "#C8F000", "quaternary-ink": "#79CFC1", "brand-ink": "#B2EEBB", "on-blue": "#081F20", "on-teal": "#F9FAFB", "on-violet": "#081F20", "on-indigo": "#F9FAFB", "on-cyan": "#081F20", "red-ink": "#FF9695", "green-ink": "#69E681", "ember-ink": "#69E681", "lime-ink": "#C8F000"}}}, "ah": {"label": "Albert Heijn", "defaultMode": "light", "treatment": "solid", "modes": {"light": {"void": "#FFFFFF", "panel": "#FFFFFF", "panel2": "#F2F5F7", "txt": "#000000", "txt2": "#333333", "txt3": "#555555", "blue": "#00ADE6", "teal": "#00AE97", "teal-d": "#006B8F", "violet": "#66CDF0", "indigo": "#000000", "cyan": "#66CDF0", "green": "#2E7D32", "red": "#DC2626", "ember": "#F35B15", "amber": "#8A4B00", "pink": "#66CDF0", "orchid": "#66CDF0", "lime": "#66CDF0", "line": "#00000022", "line2": "#00000040", "line3": "#00000066", "dot": "#0000001C", "shade": "#00000020", "blank": "#000000", "paper": "#FFFFFF", "paper2": "#EEF7FB", "ink": "#000000", "ink2": "#333333", "brand": "#00ADE6", "brand-blue": "#00ADE6", "brand-teal": "#006B8F", "brand-violet": "#66CDF0", "brand-indigo": "#000000", "brand-cyan": "#66CDF0", "primary": "#00ADE6", "secondary": "#000000", "tertiary": "#66CDF0", "quaternary": "#006B8F", "on-accent": "#000000", "tint-blue": "#DDF3FB", "tint-teal": "#DDF3FB", "tint-violet": "#EAF7FC", "tint-indigo": "#E8E8E8", "blue-ink": "#006B8F", "teal-ink": "#00766A", "teal-d-ink": "#006B8F", "violet-ink": "#006B8F", "indigo-ink": "#000000", "cyan-ink": "#006B8F", "pink-ink": "#006B8F", "orchid-ink": "#006B8F", "primary-ink": "#006B8F", "secondary-ink": "#000000", "tertiary-ink": "#006B8F", "quaternary-ink": "#006B8F", "brand-ink": "#006B8F", "lime-ink": "#006B8F", "green-ink": "#1F6B26", "red-ink": "#B91C1C", "ember-ink": "#B83E0B", "on-blue": "#000000", "on-teal": "#000000", "on-violet": "#000000", "on-cyan": "#000000", "on-indigo": "#FFFFFF"}, "dark": {"void": "#0B0B0B", "panel": "#141414", "panel2": "#1F1F1F", "txt": "#FFFFFF", "txt2": "#CCCCCC", "txt3": "#A6A6A6", "blue": "#00ADE6", "teal": "#00AE97", "teal-d": "#006B8F", "violet": "#66CDF0", "indigo": "#66CDF0", "cyan": "#66CDF0", "green": "#6FD08C", "red": "#DC2626", "ember": "#F35B15", "amber": "#FFCD70", "pink": "#66CDF0", "orchid": "#66CDF0", "lime": "#66CDF0", "line": "#7FD0F222", "line2": "#7FD0F240", "line3": "#7FD0F266", "dot": "#7FD0F21C", "shade": "#00000070", "blank": "#000000", "paper": "#141414", "paper2": "#1F1F1F", "ink": "#FFFFFF", "ink2": "#CCCCCC", "brand": "#00ADE6", "brand-blue": "#00ADE6", "brand-teal": "#006B8F", "brand-violet": "#66CDF0", "brand-indigo": "#66CDF0", "brand-cyan": "#66CDF0", "primary": "#00ADE6", "secondary": "#66CDF0", "tertiary": "#66CDF0", "quaternary": "#66CDF0", "on-accent": "#000000", "tint-blue": "#103C58", "tint-teal": "#103C58", "tint-violet": "#16384A", "tint-indigo": "#262626", "blue-ink": "#66CDF0", "teal-ink": "#00AE97", "teal-d-ink": "#66CDF0", "violet-ink": "#66CDF0", "indigo-ink": "#66CDF0", "cyan-ink": "#66CDF0", "pink-ink": "#66CDF0", "orchid-ink": "#66CDF0", "primary-ink": "#66CDF0", "secondary-ink": "#66CDF0", "tertiary-ink": "#66CDF0", "quaternary-ink": "#66CDF0", "brand-ink": "#00ADE6", "lime-ink": "#66CDF0", "green-ink": "#6FD08C", "red-ink": "#FF9695", "ember-ink": "#F35B15", "on-blue": "#000000", "on-teal": "#000000", "on-violet": "#000000", "on-cyan": "#000000", "on-indigo": "#000000"}}}}, "hexRoles": {"38e5ce": "teal", "08907f": "teal", "078474": "teal", "ff7a45": "ember", "dc5019": "ember", "cc4a17": "ember", "ff4868": "red", "d01e3e": "red", "ffb547": "amber", "b06900": "amber", "a86400": "amber", "a98dff": "violet", "6747d6": "violet", "62a0ff": "blue", "1c5bd3": "blue", "2e6fe0": "blue", "40e391": "green", "0e8c4c": "green", "0d8548": "green", "ff5fa2": "pink", "c92c74": "pink", "d08cff": "orchid", "9238c8": "orchid", "b6e35a": "lime", "5a8a00": "lime", "538000": "lime", "8c8cff": "indigo", "4747d1": "indigo", "4fd1e8": "cyan", "0a88a8": "cyan", "097e9c": "cyan", "e9edf3": "txt", "0d1322": "txt", "98a1b3": "txt2", "8a93a6": "txt2", "434c61": "txt2", "566074": "txt2", "5b6477": "txt3", "6c7589": "txt3", "7a8396": "txt3", "060a12": "panel", "0a0f1a": "panel2", "0c1220": "panel2", "141a24": "panel2", "f2f4f8": "panel2", "02040a": "void", "e8ecf1": "void", "13a393": "teal-d", "affff3": "teal-d", "8ff3e5": "teal-d"}, "rgbRoles": {"56,229,206": "teal", "8,144,127": "teal", "7,132,116": "teal", "255,122,69": "ember", "220,80,25": "ember", "204,74,23": "ember", "255,72,104": "red", "208,30,62": "red", "255,181,71": "amber", "176,105,0": "amber", "168,100,0": "amber", "169,141,255": "violet", "103,71,214": "violet", "98,160,255": "blue", "28,91,211": "blue", "46,111,224": "blue", "64,227,145": "green", "14,140,76": "green", "13,133,72": "green", "255,95,162": "pink", "201,44,116": "pink", "208,140,255": "orchid", "146,56,200": "orchid", "182,227,90": "lime", "90,138,0": "lime", "83,128,0": "lime", "140,140,255": "indigo", "71,71,209": "indigo", "79,209,232": "cyan", "10,136,168": "cyan", "9,126,156": "cyan", "233,237,243": "txt", "13,19,34": "txt", "152,161,179": "txt2", "138,147,166": "txt2", "67,76,97": "txt2", "86,96,116": "txt2", "91,100,119": "txt3", "108,117,137": "txt3", "122,131,150": "txt3", "6,10,18": "panel", "10,15,26": "panel2", "12,18,32": "panel2", "20,26,36": "panel2", "242,244,248": "panel2", "2,4,10": "void", "232,236,241": "void", "19,163,147": "teal-d", "175,255,243": "teal-d", "143,243,229": "teal-d", "255,255,255": "txt", "12,20,36": "txt", "255,90,50": "ember"}, "artifactScope": "design"}</script>
 <script data-deck-preview="1">/* Color selection is independent of camera, story and light/dark mode. */
 function createDeckPalettes(D,H,CFG,Q,ID,sync){
   'use strict';
@@ -2427,7 +2565,7 @@ function createDeckPalettes(D,H,CFG,Q,ID,sync){
     const dark=(palettes[active].modes||{}).dark;
     ['accent','ember','green','amber'].forEach(role=>{
       const token=role==='accent'?'primary':role;
-      if(dark)D.body.style.setProperty('--pv-'+role,(active==='ah-one-ai'&&dark[token+'-ink'])||dark[token]);
+      if(dark)D.body.style.setProperty('--pv-'+role,((active==='ah-one-ai'||active==='ah')&&dark[token+'-ink'])||dark[token]);
       else D.body.style.removeProperty('--pv-'+role);
     });
   }
@@ -2916,7 +3054,8 @@ function model(){
     const focus={};$$('[data-focus]',el).forEach(e=>{const h=e.closest('[data-step]');focus[h?+h.dataset.step:0]=e});
     const hd=$('h1,h2,.h,.mega,.bigquote',el),title=el.dataset.title||(hd?hd.textContent.replace(/\s+/g,' ').trim().slice(0,70):'Slide '+(i+1));
     const fx=el.dataset.x!=null&&el.dataset.y!=null;
-    return {el,i,act:+el.dataset.act||0,steps,cams,focus,hls,notes,title,minutes:+el.dataset.minutes||0,fixed:fx,x:fx?+el.dataset.x:0,y:fx?+el.dataset.y:0,
+    const match={};$$('[data-match]',el).forEach(e=>{if(!(e.dataset.match in match))match[e.dataset.match]=e});
+    return {el,i,act:+el.dataset.act||0,steps,cams,focus,hls,match,notes,title,minutes:+el.dataset.minutes||0,fixed:fx,x:fx?+el.dataset.x:0,y:fx?+el.dataset.y:0,
       backup:el.hasAttribute('data-backup')};
   });
 }
@@ -2982,7 +3121,7 @@ function buildChrome(){
     MAIN.map(f=>`<rect class="f" x="${f.x}" y="${f.y}" width="${FW}" height="${FH}" rx="${M.radius==null?r*6:M.radius}" stroke-width="${M.frameStroke||+(r*1.6).toFixed(0)}"/>`).join('')+`<rect class="v" stroke-width="${M.viewStroke||+(r*2.4).toFixed(0)}"/></svg>`;
   stage.insertAdjacentHTML('beforeend',`<div class="cd-vignette"></div><div class="cd-grain"></div><div class="cd-finale-shade"></div>
 <div class="cd-finale">${Fn.kicker?`<div class="k">${esc(Fn.kicker)}</div>`:''}${Fn.text?`<p>${Fn.text}</p>`:''}${Fn.credits?`<div class="cr">${Fn.credits}</div>`:''}</div>
-<div class="cd-letterbox"></div><div class="cd-actcard" aria-hidden="true"><div class="k"></div><div class="t"></div></div>
+<div class="cd-fx" aria-hidden="true"><i class="fx-wipe"></i><i class="fx-iris"></i><i class="fx-streak"></i><i class="fx-flash"></i></div><div class="cd-letterbox"></div><div class="cd-actcard" aria-hidden="true"><div class="k"></div><div class="t"></div></div>
 <div class="cd-hud" aria-hidden="true"><div class="brand">${brand}</div><div class="where"></div><div class="acts">${acts}</div>${mm}</div>`);
   D.body.insertAdjacentHTML('beforeend',`<div class="cd-nav" role="toolbar" aria-label="Presentation controls">
 <button type="button" data-a="prev" aria-label="Previous (←)">&#8249;</button><button type="button" data-a="next" aria-label="Next (→)">&#8250;</button>
@@ -3002,9 +3141,63 @@ ${BACKUPS.length?'<dt>R</dt><dd>return to the saved build after Q&A</dd>':''}
 
 /* ════ camera ════ */
 let stage,world,cam={x:FW/2,y:FH/2,s:1},raf=0,camT=0,mini=null;
-function apply(c){cam=c;world.style.transform=`translate(${(FW/2-c.x*c.s).toFixed(2)}px,${(FH/2-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`;
+function apply(c){cam=c;const r=c.r||0;
+  world.style.transform=r?`translate(${FW/2}px,${FH/2}px) rotate(${r.toFixed(3)}deg) translate(${(-c.x*c.s).toFixed(2)}px,${(-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`
+    :`translate(${(FW/2-c.x*c.s).toFixed(2)}px,${(FH/2-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`;
+  if(PARN)parallax(c);
   if(mini){const w=FW/c.s,h=FH/c.s;mini.setAttribute('x',c.x-w/2);mini.setAttribute('y',c.y-h/2);mini.setAttribute('width',w);mini.setAttribute('height',h)}}
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+/* ════ cinematic motion: easings, moves, motion styles (see MOTION.md) ════ */
+function bezier(x1,y1,x2,y2){
+  const cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx,cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by;
+  const X=t=>((ax*t+bx)*t+cx)*t,Y=t=>((ay*t+by)*t+cy)*t;
+  return x=>{if(x<=0)return 0;if(x>=1)return 1;let lo=0,hi=1,t=x;for(let i=0;i<24;i++){const v=X(t);if(Math.abs(v-x)<1e-5)break;if(v<x)lo=t;else hi=t;t=(lo+hi)/2}return Y(t)}};
+const EASES={linear:t=>t,in:t=>t*t*t,out:t=>1-Math.pow(1-t,3),inout:ease,soft:t=>.5-Math.cos(Math.PI*t)/2,
+  expo:t=>t>=1?1:1-Math.pow(2,-10*t),expoio:t=>t<=0?0:t>=1?1:t<.5?Math.pow(2,20*t-10)/2:(2-Math.pow(2,-20*t+10))/2,
+  back:t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)},snap:bezier(.7,0,.2,1)};
+const easeOf=e=>Array.isArray(e)&&e.length===4&&e.every(Number.isFinite)?bezier(...e):EASES[e]||null;
+/* the smallest scale at which a view rolled by deg degrees stays inside one frame */
+const rollFit=deg=>{const a=Math.abs(deg)*Math.PI/180,c=Math.cos(a),n=Math.sin(a);return Math.max(c+FH/FW*n,c+FW/FH*n)};
+const MOVES={
+  push:{s:1.2,ease:'out'},settle:{s:1,ease:'out',dur:1800},
+  'orbit-left':{s:1.09,roll:-2.5,arc:-1,ease:'soft'},'orbit-right':{s:1.09,roll:2.5,arc:1,ease:'soft'},
+  'dutch-left':{s:1.12,roll:-3.5},'dutch-right':{s:1.12,roll:3.5},
+  drift:{s:1.04,drift:true},'drift-left':{s:1.04,drift:{x:-26,y:-8,s:.04,ms:16000}},snap:{s:1.12,ease:'snap',dur:900}};
+const DRIFT={x:14,y:-8,s:.03,r:0,ms:16000};
+const STYLES={restrained:{drift:0,bank:0,ambient:0,vig:1,grain:1,act:null},
+  cinematic:{drift:1,bank:1,ambient:1,vig:1.4,grain:1.2,act:null},
+  dramatic:{drift:1.8,bank:2.2,ambient:3,vig:1.8,grain:1.6,act:'zoom'}};
+const STYLE=STYLES[CFG.motion]||null;
+const PALDATA=J(($('#deck-palettes')||{}).textContent,{})||{};
+const ambientCap=()=>{const p=(PALDATA.palettes||{})[H.dataset.palette]||{};return Number.isFinite(p.ambient)?p.ambient:({heritage:3,gradient:3,solid:1})[p.treatment]??1};
+function driftSpec(v,auto){
+  if(v===false)return null;
+  if(v===true||(v==null&&auto))return Object.assign({},DRIFT,auto&&v==null?{x:DRIFT.x*auto,y:DRIFT.y*auto,s:DRIFT.s*auto}:{});
+  return v&&typeof v==='object'?Object.assign({},DRIFT,v):null}
+/* One shot entry (array, object, preset name) → a normalized move relative to its frame. */
+function parseShot(c){
+  if(typeof c==='string'&&MOVES[c])c={move:c};
+  if(Array.isArray(c))return {dx:+c[0]||0,dy:+c[1]||0,s:+c[2]||1,hold:c.length>=7?{ms:+c[3],dx:+c[4],dy:+c[5],s:+c[6]}:null};
+  if(!c||typeof c!=='object')return {dx:0,dy:0,s:1,hold:null};
+  const m=Object.assign({},MOVES[c.move]||{},c),h=m.hold;
+  return {dx:+m.x||+m.dx||0,dy:+m.y||+m.dy||0,s:+m.s||1,r:+m.roll||0,ease:m.ease,dur:+m.dur||0,arc:+m.arc||0,drift:m.drift,
+    hold:h&&typeof h==='object'?{ms:+h.ms||0,dx:+h.x||0,dy:+h.y||0,s:+h.s||1,r:+h.roll||0}:null}}
+let driftRaf=0;
+function stopDrift(){cancelAnimationFrame(driftRaf);driftRaf=0}
+function startDrift(base,spec){
+  stopDrift();if(!spec||STATIC||REDUCE||PREVIEW||overview||!spec.ms)return;
+  const t0=performance.now();
+  const tick=now=>{const p=Math.min(1,(now-t0)/spec.ms),e=EASES.soft(p);
+    apply({x:base.x+spec.x*e,y:base.y+spec.y*e,s:base.s*(1+spec.s*e),r:(base.r||0)+spec.r*e});
+    if(p<1)driftRaf=requestAnimationFrame(tick)};
+  driftRaf=requestAnimationFrame(tick)}
+/* parallax: [data-depth] shifts against the camera, so nearer layers (depth>0) travel faster */
+let PAR=[],PARN=0;
+function parallax(c){
+  for(const [f,list] of PAR){const dx=c.x-(f.x+FW/2),dy=c.y-(f.y+FH/2);
+    if(Math.abs(dx)>FW*2.2||Math.abs(dy)>FH*2.2)continue;
+    for(const [e,d] of list){e.style.setProperty('--px',(-dx*d).toFixed(1)+'px');e.style.setProperty('--py',(-dy*d).toFixed(1)+'px')}}}
 function focusCam(f,e){
   const fr=f.el.getBoundingClientRect(),r=e.getBoundingClientRect(),k=fr.width/FW||1;
   const w=r.width/k,h=r.height/k,cx=(r.left-fr.left)/k+w/2,cy=(r.top-fr.top)/k+h/2,want=parseFloat(e.dataset.focus);
@@ -3017,26 +3210,36 @@ function focusCam(f,e){
 function camFor(k,st){
   const f=F[k],c=f.cams[st];
   if(c==='world')return Object.assign({},WB.finale);
-  if(Array.isArray(c))return {x:f.x+FW/2+(+c[0]||0),y:f.y+FH/2+(+c[1]||0),s:+c[2]||1,hold:c.length>=7?{ms:+c[3],x:f.x+FW/2+(+c[4]),y:f.y+FH/2+(+c[5]),s:+c[6]}:null};
-  if(f.focus[st])return focusCam(f,f.focus[st]);
-  return {x:f.x+FW/2,y:f.y+FH/2,s:1};
+  if(c==null||(typeof c==='string'&&!MOVES[c])){
+    if(f.focus[st])return focusCam(f,f.focus[st]);
+    return {x:f.x+FW/2,y:f.y+FH/2,s:1}}
+  const m=parseShot(c),r=m.r||0,fx=f.x+FW/2,fy=f.y+FH/2;
+  const to={x:fx+m.dx,y:fy+m.dy,s:r?Math.max(m.s,rollFit(r)):m.s,r,ease:easeOf(m.ease),dur:m.dur,arc:m.arc,
+    hold:m.hold?{ms:m.hold.ms,x:fx+m.hold.dx,y:fy+m.hold.dy,s:m.hold.s,r:m.hold.r||0}:null};
+  to.drift=driftSpec(m.drift,STYLE&&STYLE.drift?STYLE.drift:0);
+  return to;
 }
 function fly(to,dur,noDip){
-  cancelAnimationFrame(raf);
-  const from=Object.assign({},cam),dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
-  if(STATIC||(dist<1&&Math.abs(to.s-from.s)<.001)){apply({x:to.x,y:to.y,s:to.s});settle();return 0}
-  if(REDUCE){apply({x:to.x,y:to.y,s:to.s});stage.classList.remove('cut');void stage.offsetWidth;stage.classList.add('cut');settle();return 260}
-  const travel=dist>700&&!noDip;dur=dur||(travel?2300:1150);
-  const lf=Math.log(from.s),lt=Math.log(to.s),ms=travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0,ldip=travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0;
+  cancelAnimationFrame(raf);stopDrift();
+  const from=Object.assign({},cam,{r:cam.r||0}),tr=to.r||0,dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
+  if(STATIC||(dist<1&&Math.abs(to.s-from.s)<.001&&Math.abs(tr-from.r)<.01)){apply({x:to.x,y:to.y,s:to.s,r:tr});settle();return 0}
+  if(REDUCE){apply({x:to.x,y:to.y,s:to.s,r:tr});stage.classList.remove('cut');void stage.offsetWidth;stage.classList.add('cut');settle();return 260}
+  const travel=dist>700&&!noDip;dur=to.dur||dur||(travel?2300:1150);
+  const lf=Math.log(from.s),lt=Math.log(to.s),ms=travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0,
+    ldip=to.surge?Math.log(to.surge):travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0,
+    fn=to.ease||ease,arc=to.arc||0,bulge=arc*(dist<1?90:Math.min(520,Math.max(120,dist*.22))),
+    nx=dist<1?0:-dy/dist,ny=dist<1?-1:dx/dist,
+    bank=(arc?-arc*2.2:0)+(STYLE&&STYLE.bank&&travel?STYLE.bank*Math.sign(dx||1)*Math.min(1,dist/2400):0)+(to.whip?7*Math.sign(dx||1):0)+(to.bank||0);
   stage.classList.add('flying');stage.classList.remove('rest');const t0=performance.now();
-  const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=ease(t);
-    apply({x:from.x+dx*e,y:from.y+dy*e,s:Math.exp(lf+(lt-lf)*e+ldip*Math.sin(Math.PI*t))});
-    if(t<1)raf=requestAnimationFrame(tick);else settle()};
+  const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=fn(t),w=Math.sin(Math.PI*t);
+    apply({x:from.x+dx*e+nx*bulge*w,y:from.y+dy*e+ny*bulge*w,s:Math.exp(lf+(lt-lf)*e+ldip*w),r:from.r+(tr-from.r)*e+bank*w});
+    if(t<1)raf=requestAnimationFrame(tick);else{settle();startDrift(to,to.drift)}};
   raf=requestAnimationFrame(tick);return dur;
 }
 function settle(){stage.classList.remove('flying');if(!stage.classList.contains('lightsout')&&!stage.classList.contains('overview'))stage.classList.add('rest')}
-function shot(k,st,dur,noDip){
-  clearTimeout(camT);const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));
+function shot(k,st,dur,noDip,opts){
+  clearTimeout(camT);const to=camFor(k,st);
+  if(opts){if(!to.ease&&opts.ease)to.ease=opts.ease;if(opts.surge)to.surge=opts.surge;if(opts.whip)to.whip=true}stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));
   const d=fly(to,dur,noDip);
   if(to.hold&&!STATIC)camT=setTimeout(()=>{fly(to.hold,1500);camT=setTimeout(()=>stage.classList.toggle('zoom',to.hold.s>1.02),1100)},d+to.hold.ms);
   return d;
@@ -3044,16 +3247,61 @@ function shot(k,st,dur,noDip){
 const WBis=c=>c.s===WB.finale.s&&c.x===WB.finale.x;
 
 function cutShot(k,st,position){
-  cancelAnimationFrame(raf);
+  cancelAnimationFrame(raf);stopDrift();
   clearTimeout(camT);
   clearTimeout(actT);
   clearTimeout(introT);
   stage.classList.remove('act','cut');
   const target=position||camFor(k,st);
   stage.classList.toggle('zoom',target.s>1.02&&!WBis(target));
-  apply({x:target.x,y:target.y,s:target.s});
+  apply({x:target.x,y:target.y,s:target.s,r:target.r||0});
   settle();
 }
+
+/* ════ frame transitions: glide, swoop, whip, zoom, wipe, iris, match-cut (see MOTION.md) ════ */
+const TRANSITIONS=new Set(['glide','swoop','whip','zoom','wipe','iris']);
+let fxT=0,trT=0;
+function transitionFor(prev,tgt,actChange){
+  if(STATIC||REDUCE||!prev)return null;
+  if(matchNames(prev,tgt).length)return 'match';
+  const own=tgt.el.dataset.transition;if(TRANSITIONS.has(own))return own;
+  if(actChange&&STYLE&&STYLE.act)return STYLE.act;
+  return TRANSITIONS.has(CFG.transition)?CFG.transition:'glide';
+}
+const matchNames=(a,b)=>a.backup||b.backup||Math.abs(a.i-b.i)!==1?[]:Object.keys(a.match).filter(n=>n in b.match);
+function fx(kind,dir,ms){
+  stage.style.setProperty('--tr-ms',ms+'ms');stage.style.setProperty('--dir',dir);
+  stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris');void stage.offsetWidth;stage.classList.add('tr-'+kind);
+  clearTimeout(fxT);fxT=setTimeout(()=>stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris'),ms+80)}
+function jump(k,st){
+  cancelAnimationFrame(raf);stopDrift();const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));apply({x:to.x,y:to.y,s:to.s,r:to.r||0});settle();startDrift(to,to.drift)}
+function framePos(e,root){
+  let x=0,y=0,n=e;while(n&&n!==root){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent}
+  if(n===root)return {x,y,w:e.offsetWidth,h:e.offsetHeight};
+  const fr=root.getBoundingClientRect(),r=e.getBoundingClientRect(),k=fr.width/FW||1;
+  return {x:(r.left-fr.left)/k,y:(r.top-fr.top)/k,w:r.width/k,h:r.height/k}}
+/* match-cut: land B's shared element exactly where A's was on screen, then glide to B's own shot */
+function matchCut(prev,tgt,k,st){
+  const name=matchNames(prev,tgt)[0],a=framePos(prev.match[name],prev.el),b=framePos(tgt.match[name],tgt.el);
+  const ax=prev.x+a.x+a.w/2,ay=prev.y+a.y+a.h/2,bx=tgt.x+b.x+b.w/2,by=tgt.y+b.y+b.h/2;
+  const s0=cam.s,s2=clamp(s0*Math.sqrt(a.w*a.h)/Math.max(1,Math.sqrt(b.w*b.h)),.45,2.4);
+  cancelAnimationFrame(raf);stopDrift();clearTimeout(camT);
+  apply({x:bx-(ax-cam.x)*s0/s2,y:by-(ay-cam.y)*s0/s2,s:s2,r:cam.r||0});
+  const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));return fly(to,1300,true)}
+
+/* ════ ambient atmosphere: light leaks, bokeh, particles, aurora (level = min(motion style, palette cap)) ════ */
+function ambientLevel(){return STATIC||REDUCE||PREVIEW||MODE!=='show'?0:Math.min((STYLE&&STYLE.ambient)||0,ambientCap())}
+function ambience(){
+  if(!stage)return;const lv=ambientLevel(),old=$('.cd-amb',stage);if(old)old.remove();
+  H.dataset.ambient=lv;
+  H.style.setProperty('--vig',lv&&STYLE?STYLE.vig:1);H.style.setProperty('--grain',lv&&STYLE?STYLE.grain:1);
+  if(!lv)return;
+  const r=rng(20260501),px=(a,b)=>(a+r()*(b-a)).toFixed(1);let h='<i class="amb-leak l1"></i><i class="amb-leak l2"></i>';
+  if(lv>=2)for(let i=0;i<7;i++)h+=`<i class="amb-bokeh" style="--x:${px(4,96)}%;--y:${px(6,94)}%;--z:${px(70,190)}px;--t:${px(30,60)}s;--o:${px(-30,0)}s;--c:${1+i%3}"></i>`;
+  if(lv>=3){for(let i=0;i<26;i++)h+=`<i class="amb-dust" style="--x:${px(0,100)}%;--s:${px(2,5)}px;--t:${px(18,42)}s;--o:${px(-42,0)}s;--d:${px(-70,70)}px;--a:${px(.25,.7)}"></i>`;
+    h+='<i class="amb-aurora a1"></i><i class="amb-aurora a2"></i>'}
+  stage.insertAdjacentHTML('afterbegin',`<div class="cd-amb" aria-hidden="true" data-level="${lv}">${h}</div>`)}
+document.addEventListener('deckpalettechange',()=>ambience());
 
 /* ════ steps, counters, typed text, media ════ */
 function setSteps(k,st){
@@ -3085,6 +3333,53 @@ function typed(arrive,instant=STATIC){
     if(el._on)return;el._on=true;
     let k=0;el.textContent='';el.classList.add('typing');const sp=+el.dataset.speed||28;
     el._typeDelay=setTimeout(()=>{clearInterval(el._iv);el._iv=setInterval(()=>{k++;el.textContent=el._full.slice(0,k);if(k>=el._full.length){clearInterval(el._iv);el.classList.remove('typing')}},sp)},(+el.dataset.delay||250)+arrive)}));
+}
+/* ════ content motion primitives (see MOTION.md): kinetic type, odometer, path trails ════ */
+function splitChars(el){
+  const text=el.textContent.replace(/\s+/g,' ').trim();let n=0;
+  const walk=node=>Array.from(node.childNodes).forEach(ch=>{
+    if(ch.nodeType===3){const fr=D.createDocumentFragment();
+      Array.from(ch.textContent).forEach(g=>{
+        if(/\s/.test(g)){fr.appendChild(D.createTextNode(' '));return}
+        const c=D.createElement('span');c.className='c';c.setAttribute('aria-hidden','true');c.style.setProperty('--i',n++);c.textContent=g;c.dataset.g=g;fr.appendChild(c)});
+      ch.replaceWith(fr)}
+    else if(ch.nodeType===1&&ch.tagName!=='BR'&&!ch.classList.contains('c'))walk(ch)});
+  walk(el);
+  el.insertAdjacentHTML('afterbegin','<span class="cd-sr">'+esc(text)+'</span>');
+}
+const GLYPHS='ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*+<>';
+function decode(arrive,instant=STATIC){
+  F.forEach((f,n)=>$$('.kin[data-kin="decode"]',f.el).forEach(el=>{
+    const cs=$$('.c',el);
+    if(!shown(el,n)||instant){cancelAnimationFrame(el._raf);el._done=shown(el,n);cs.forEach(c=>{c.textContent=c.dataset.g});return}
+    if(el._done)return;el._done=true;
+    const per=+el.dataset.speed||38,t0=performance.now()+(+(el.dataset.delay||250))+arrive;
+    const tick=t=>{let live=false;cs.forEach((c,i)=>{const p=(t-t0)/per-i;
+      if(p>=3||c.dataset.g===' ')c.textContent=c.dataset.g;else{live=true;c.style.opacity=p<0?0:1;c.textContent=GLYPHS[(Math.random()*GLYPHS.length)|0]}});
+      if(live)el._raf=requestAnimationFrame(tick);else cs.forEach(c=>{c.textContent=c.dataset.g;c.style.opacity=''})};
+    cs.forEach(c=>{c.textContent=c.dataset.g});el._raf=requestAnimationFrame(tick)}));
+}
+/* odometer: [data-odo="1284"] (+ data-pre, data-suf, data-dec, data-pad, data-sep) becomes rolling digit strips */
+function buildOdo(el){
+  const text=cfmt(el,+el.dataset.odo),strip=Array.from({length:20},(_,i)=>'<b>'+(i%10)+'</b>').join('');
+  const cells=Array.from(text);let k=cells.filter(g=>/\d/.test(g)).length;
+  el.setAttribute('aria-label',text);
+  el.innerHTML=cells.map(g=>/\d/.test(g)?`<span class="od" aria-hidden="true" style="--v:${10+ +g};--k:${--k}"><i>${strip}</i></span>`:`<span class="og" aria-hidden="true">${esc(g)}</span>`).join('');
+}
+/* path trails: svg path.trail draws itself while a glowing head travels along it */
+function trails(arrive,instant=STATIC){
+  F.forEach((f,n)=>$$('path.trail',f.el).forEach(path=>{
+    const L=path.getTotalLength?path.getTotalLength():0;if(!L)return;
+    if(!path._dot){const dot=D.createElementNS(SVGNS,'circle');dot.setAttribute('class','tdot');dot.setAttribute('r',path.dataset.head||6);
+      for(const prop of Array.from(path.style))if(prop.startsWith('--'))dot.style.setProperty(prop,path.style.getPropertyValue(prop));
+      path.after(dot);path._dot=dot;path.style.strokeDasharray=L+' '+L}
+    const dot=path._dot,place=p=>{const pt=path.getPointAtLength(L*p);dot.setAttribute('cx',pt.x);dot.setAttribute('cy',pt.y)};
+    const draw=p=>{path.style.strokeDashoffset=L*(1-p);place(p)};
+    if(!shown(path,n)||instant){cancelAnimationFrame(path._raf);path._done=shown(path,n);draw(path._done?1:0);dot.style.opacity=path._done&&instant?0:path._done?1:0;return}
+    if(path._done)return;path._done=true;dot.style.opacity=1;
+    const dur=+path.dataset.dur||1800,t0=performance.now()+(+(path.dataset.delay||200))+arrive,fn=easeOf(path.dataset.ease)||EASES.inout;
+    const tick=t=>{const p=clamp((t-t0)/dur,0,1);draw(fn(p));if(p<1)path._raf=requestAnimationFrame(tick);else if(path.dataset.keep==null)dot.style.opacity=0};
+    draw(0);path._raf=requestAnimationFrame(tick)}));
 }
 function media(){F.forEach((f,n)=>$$('video',f.el).forEach(v=>{if(!v.hasAttribute('data-autoplay'))return;v.muted=true;v.playsInline=true;
   if(shown(v,n))v.play().catch(()=>{});else v.pause()}))}
@@ -3123,7 +3418,7 @@ function go(ni,nst,opt={}){
   if(overview)setOverview(false,true);
   const fwd=ni>cur||(ni===cur&&nst>step),change=ni!==cur||opt.force;
   cur=ni;step=nst;const last=F[cur].cams[step]==='world';
-  stage.classList.toggle('lightsout',last);
+  stage.classList.toggle('lightsout',last);stage.classList.toggle('on-title',target.el.matches('.a-title,:has(> .in .p-title)'));
   stage.classList.toggle('qa-cut',instant);
   let arrive=0;
   if(change){const tgt=F[cur].el;
@@ -3134,9 +3429,17 @@ function go(ni,nst,opt={}){
       cutShot(cur,step,opt.camera);
     }else{
       const actChange=fwd&&previous.act!==target.act&&!opt.quiet;
-      if(actChange)showAct(target.act);
-      dur=CFG.transition==='swoop'?shot(cur,step,actChange?3100:0):shot(cur,step,actChange?3100:1400,!actChange);
-      arrive=STATIC?0:Math.round(dur*(actChange?.72:.6));
+      const kind=transitionFor(previous,target,actChange)||(CFG.transition==='swoop'?'swoop':'glide');
+      clearTimeout(trT);
+      const cover=kind==='wipe'||kind==='iris';
+      if(actChange&&!cover)showAct(target.act);
+      const dir=Math.sign(target.x-previous.x)||1;
+      if(kind==='match'){dur=matchCut(previous,target,cur,step)}
+      else if(kind==='whip'){dur=shot(cur,step,actChange?2400:900,true,{ease:EASES.expoio,whip:true});fx('whip',dir,dur)}
+      else if(kind==='zoom'){dur=shot(cur,step,actChange?3100:1700,true,{surge:2.6});fx('zoom',dir,dur)}
+      else if(cover){dur=960;fx(kind,dir,dur);trT=setTimeout(()=>{jump(cur,step);if(actChange)showAct(target.act)},380)}
+      else dur=kind==='swoop'?shot(cur,step,actChange?3100:0):shot(cur,step,actChange?3100:1400,!actChange);
+      arrive=STATIC?0:Math.round(dur*(actChange?.72:kind==='match'?.3:.6));
     }
     stage.style.setProperty('--arrive',arrive+'ms');void tgt.offsetWidth;tgt.classList.add('is-active');
     clearTimeout(arrT);arrT=setTimeout(()=>stage.style.setProperty('--arrive','0ms'),dur+60);
@@ -3149,7 +3452,7 @@ function go(ni,nst,opt={}){
     shot(cur,step,last?3600:0,true);
   }
   if(last)MAIN.forEach(f=>{if(f.i!==cur){f.el.classList.add('seen');setSteps(f.i,f.steps)}});
-  setSteps(cur,step);hud();counters(arrive,STATIC||instant);typed(arrive,STATIC||instant);media();
+  setSteps(cur,step);hud();counters(arrive,STATIC||instant);typed(arrive,STATIC||instant);decode(arrive,STATIC||instant);trails(arrive,STATIC||instant);media();
   try{history.replaceState(null,'','#slide='+(cur+1)+'&step='+step)}catch(e){}
   window.dispatchEvent(new CustomEvent('deckchange',{detail:{slide:cur,step,title:F[cur].title}}));
   sync();
@@ -3431,10 +3734,11 @@ function boot(){
   if(!MAIN.length){console.warn('[deck] no main .frame elements');return}
   colors.refresh();
   if(MODE==='presenter')return presenter();
-  $$('.split').forEach(splitWords);
+  $$('.split').forEach(splitWords);$$('.kin').forEach(splitChars);$$('[data-odo]').forEach(buildOdo);
   if(MODE==='print'){printMode();return}
   stage=$('#stage');world=$('#world');stage.classList.toggle('show-acts-on-zoom',WORLD.showActsOnZoom===true);
   layout();buildWorld();buildChrome();colors.refresh();
+  PAR=F.map(f=>[f,$$('[data-depth]',f.el).map(e=>[e,+e.dataset.depth||0])]).filter(([f,l])=>l.length);PARN=PAR.length;ambience();
   mini=$('.cd-minimap rect.v');whereEl=$('.cd-hud .where');segs=$$('.cd-hud .acts>div');card=$('.cd-actcard');live=$('#cd-live');
   F.forEach(f=>{f.el.setAttribute('role','group');f.el.setAttribute('aria-roledescription','slide');
     f.el.setAttribute('aria-label',f.backup?`Q&A ${frameNumber(f)}: ${f.title}`:`${frameNumber(f)} of ${MAIN.length}: ${f.title}`)});
@@ -3442,13 +3746,14 @@ function boot(){
   window.deck={go:(s,t)=>go(s,t||0,{quiet:true}),next,prev,jump:jumpToBackup,back:returnToStory,get:()=>[cur,step],count:F.length,mainCount:MAIN.length,steps:F.map(f=>f.steps),
     frames:F.map(f=>({title:f.title,id:f.el.id,backup:f.backup,act:f.act,steps:f.steps,minutes:f.minutes,x:f.x,y:f.y})),notes:()=>F.map(f=>f.notes),
     setPalette:colors.set,palette:colors.get,palettes:colors.ids,cyclePalette:colors.cycle,
-    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.4.0',upstreamVersion:'1.2'};
+    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.5.0',upstreamVersion:'1.2',
+    motion:{style:()=>CFG.motion||null,transitions:[...TRANSITIONS],eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:ambientLevel,cap:ambientCap}};
   window.__deck=window.deck;
   const h=parseHash();
   if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}
   /* opening shot: pulled back in the dark, push in to the title */
   cur=0;step=0;apply({x:F[0].x+FW/2,y:F[0].y+FH/2,s:REDUCE?1:.62});
-  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');setSteps(0,0);hud();counters(900);typed(900);
+  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');stage.classList.toggle('on-title',F[0].el.matches('.a-title,:has(> .in .p-title)'));setSteps(0,0);hud();counters(900);typed(900);decode(900);trails(900);
   shield();
   if(!REDUCE)introT=setTimeout(()=>{
     if(PREVIEW&&(cur!==0||step!==0))return;

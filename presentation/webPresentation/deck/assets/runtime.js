@@ -469,7 +469,8 @@ function model(){
     const focus={};$$('[data-focus]',el).forEach(e=>{const h=e.closest('[data-step]');focus[h?+h.dataset.step:0]=e});
     const hd=$('h1,h2,.h,.mega,.bigquote',el),title=el.dataset.title||(hd?hd.textContent.replace(/\s+/g,' ').trim().slice(0,70):'Slide '+(i+1));
     const fx=el.dataset.x!=null&&el.dataset.y!=null;
-    return {el,i,act:+el.dataset.act||0,steps,cams,focus,hls,notes,title,minutes:+el.dataset.minutes||0,fixed:fx,x:fx?+el.dataset.x:0,y:fx?+el.dataset.y:0,
+    const match={};$$('[data-match]',el).forEach(e=>{if(!(e.dataset.match in match))match[e.dataset.match]=e});
+    return {el,i,act:+el.dataset.act||0,steps,cams,focus,hls,match,notes,title,minutes:+el.dataset.minutes||0,fixed:fx,x:fx?+el.dataset.x:0,y:fx?+el.dataset.y:0,
       backup:el.hasAttribute('data-backup')};
   });
 }
@@ -535,7 +536,7 @@ function buildChrome(){
     MAIN.map(f=>`<rect class="f" x="${f.x}" y="${f.y}" width="${FW}" height="${FH}" rx="${M.radius==null?r*6:M.radius}" stroke-width="${M.frameStroke||+(r*1.6).toFixed(0)}"/>`).join('')+`<rect class="v" stroke-width="${M.viewStroke||+(r*2.4).toFixed(0)}"/></svg>`;
   stage.insertAdjacentHTML('beforeend',`<div class="cd-vignette"></div><div class="cd-grain"></div><div class="cd-finale-shade"></div>
 <div class="cd-finale">${Fn.kicker?`<div class="k">${esc(Fn.kicker)}</div>`:''}${Fn.text?`<p>${Fn.text}</p>`:''}${Fn.credits?`<div class="cr">${Fn.credits}</div>`:''}</div>
-<div class="cd-letterbox"></div><div class="cd-actcard" aria-hidden="true"><div class="k"></div><div class="t"></div></div>
+<div class="cd-fx" aria-hidden="true"><i class="fx-wipe"></i><i class="fx-iris"></i><i class="fx-streak"></i><i class="fx-flash"></i></div><div class="cd-letterbox"></div><div class="cd-actcard" aria-hidden="true"><div class="k"></div><div class="t"></div></div>
 <div class="cd-hud" aria-hidden="true"><div class="brand">${brand}</div><div class="where"></div><div class="acts">${acts}</div>${mm}</div>`);
   D.body.insertAdjacentHTML('beforeend',`<div class="cd-nav" role="toolbar" aria-label="Presentation controls">
 <button type="button" data-a="prev" aria-label="Previous (←)">&#8249;</button><button type="button" data-a="next" aria-label="Next (→)">&#8250;</button>
@@ -555,9 +556,63 @@ ${BACKUPS.length?'<dt>R</dt><dd>return to the saved build after Q&A</dd>':''}
 
 /* ════ camera ════ */
 let stage,world,cam={x:FW/2,y:FH/2,s:1},raf=0,camT=0,mini=null;
-function apply(c){cam=c;world.style.transform=`translate(${(FW/2-c.x*c.s).toFixed(2)}px,${(FH/2-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`;
+function apply(c){cam=c;const r=c.r||0;
+  world.style.transform=r?`translate(${FW/2}px,${FH/2}px) rotate(${r.toFixed(3)}deg) translate(${(-c.x*c.s).toFixed(2)}px,${(-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`
+    :`translate(${(FW/2-c.x*c.s).toFixed(2)}px,${(FH/2-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`;
+  if(PARN)parallax(c);
   if(mini){const w=FW/c.s,h=FH/c.s;mini.setAttribute('x',c.x-w/2);mini.setAttribute('y',c.y-h/2);mini.setAttribute('width',w);mini.setAttribute('height',h)}}
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+/* ════ cinematic motion: easings, moves, motion styles (see MOTION.md) ════ */
+function bezier(x1,y1,x2,y2){
+  const cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx,cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by;
+  const X=t=>((ax*t+bx)*t+cx)*t,Y=t=>((ay*t+by)*t+cy)*t;
+  return x=>{if(x<=0)return 0;if(x>=1)return 1;let lo=0,hi=1,t=x;for(let i=0;i<24;i++){const v=X(t);if(Math.abs(v-x)<1e-5)break;if(v<x)lo=t;else hi=t;t=(lo+hi)/2}return Y(t)}};
+const EASES={linear:t=>t,in:t=>t*t*t,out:t=>1-Math.pow(1-t,3),inout:ease,soft:t=>.5-Math.cos(Math.PI*t)/2,
+  expo:t=>t>=1?1:1-Math.pow(2,-10*t),expoio:t=>t<=0?0:t>=1?1:t<.5?Math.pow(2,20*t-10)/2:(2-Math.pow(2,-20*t+10))/2,
+  back:t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)},snap:bezier(.7,0,.2,1)};
+const easeOf=e=>Array.isArray(e)&&e.length===4&&e.every(Number.isFinite)?bezier(...e):EASES[e]||null;
+/* the smallest scale at which a view rolled by deg degrees stays inside one frame */
+const rollFit=deg=>{const a=Math.abs(deg)*Math.PI/180,c=Math.cos(a),n=Math.sin(a);return Math.max(c+FH/FW*n,c+FW/FH*n)};
+const MOVES={
+  push:{s:1.2,ease:'out'},settle:{s:1,ease:'out',dur:1800},
+  'orbit-left':{s:1.09,roll:-2.5,arc:-1,ease:'soft'},'orbit-right':{s:1.09,roll:2.5,arc:1,ease:'soft'},
+  'dutch-left':{s:1.12,roll:-3.5},'dutch-right':{s:1.12,roll:3.5},
+  drift:{s:1.04,drift:true},'drift-left':{s:1.04,drift:{x:-26,y:-8,s:.04,ms:16000}},snap:{s:1.12,ease:'snap',dur:900}};
+const DRIFT={x:14,y:-8,s:.03,r:0,ms:16000};
+const STYLES={restrained:{drift:0,bank:0,ambient:0,vig:1,grain:1,act:null},
+  cinematic:{drift:1,bank:1,ambient:1,vig:1.4,grain:1.2,act:null},
+  dramatic:{drift:1.8,bank:2.2,ambient:3,vig:1.8,grain:1.6,act:'zoom'}};
+const STYLE=STYLES[CFG.motion]||null;
+const PALDATA=J(($('#deck-palettes')||{}).textContent,{})||{};
+const ambientCap=()=>{const p=(PALDATA.palettes||{})[H.dataset.palette]||{};return Number.isFinite(p.ambient)?p.ambient:({heritage:3,gradient:3,solid:1})[p.treatment]??1};
+function driftSpec(v,auto){
+  if(v===false)return null;
+  if(v===true||(v==null&&auto))return Object.assign({},DRIFT,auto&&v==null?{x:DRIFT.x*auto,y:DRIFT.y*auto,s:DRIFT.s*auto}:{});
+  return v&&typeof v==='object'?Object.assign({},DRIFT,v):null}
+/* One shot entry (array, object, preset name) → a normalized move relative to its frame. */
+function parseShot(c){
+  if(typeof c==='string'&&MOVES[c])c={move:c};
+  if(Array.isArray(c))return {dx:+c[0]||0,dy:+c[1]||0,s:+c[2]||1,hold:c.length>=7?{ms:+c[3],dx:+c[4],dy:+c[5],s:+c[6]}:null};
+  if(!c||typeof c!=='object')return {dx:0,dy:0,s:1,hold:null};
+  const m=Object.assign({},MOVES[c.move]||{},c),h=m.hold;
+  return {dx:+m.x||+m.dx||0,dy:+m.y||+m.dy||0,s:+m.s||1,r:+m.roll||0,ease:m.ease,dur:+m.dur||0,arc:+m.arc||0,drift:m.drift,
+    hold:h&&typeof h==='object'?{ms:+h.ms||0,dx:+h.x||0,dy:+h.y||0,s:+h.s||1,r:+h.roll||0}:null}}
+let driftRaf=0;
+function stopDrift(){cancelAnimationFrame(driftRaf);driftRaf=0}
+function startDrift(base,spec){
+  stopDrift();if(!spec||STATIC||REDUCE||PREVIEW||overview||!spec.ms)return;
+  const t0=performance.now();
+  const tick=now=>{const p=Math.min(1,(now-t0)/spec.ms),e=EASES.soft(p);
+    apply({x:base.x+spec.x*e,y:base.y+spec.y*e,s:base.s*(1+spec.s*e),r:(base.r||0)+spec.r*e});
+    if(p<1)driftRaf=requestAnimationFrame(tick)};
+  driftRaf=requestAnimationFrame(tick)}
+/* parallax: [data-depth] shifts against the camera, so nearer layers (depth>0) travel faster */
+let PAR=[],PARN=0;
+function parallax(c){
+  for(const [f,list] of PAR){const dx=c.x-(f.x+FW/2),dy=c.y-(f.y+FH/2);
+    if(Math.abs(dx)>FW*2.2||Math.abs(dy)>FH*2.2)continue;
+    for(const [e,d] of list){e.style.setProperty('--px',(-dx*d).toFixed(1)+'px');e.style.setProperty('--py',(-dy*d).toFixed(1)+'px')}}}
 function focusCam(f,e){
   const fr=f.el.getBoundingClientRect(),r=e.getBoundingClientRect(),k=fr.width/FW||1;
   const w=r.width/k,h=r.height/k,cx=(r.left-fr.left)/k+w/2,cy=(r.top-fr.top)/k+h/2,want=parseFloat(e.dataset.focus);
@@ -570,26 +625,36 @@ function focusCam(f,e){
 function camFor(k,st){
   const f=F[k],c=f.cams[st];
   if(c==='world')return Object.assign({},WB.finale);
-  if(Array.isArray(c))return {x:f.x+FW/2+(+c[0]||0),y:f.y+FH/2+(+c[1]||0),s:+c[2]||1,hold:c.length>=7?{ms:+c[3],x:f.x+FW/2+(+c[4]),y:f.y+FH/2+(+c[5]),s:+c[6]}:null};
-  if(f.focus[st])return focusCam(f,f.focus[st]);
-  return {x:f.x+FW/2,y:f.y+FH/2,s:1};
+  if(c==null||(typeof c==='string'&&!MOVES[c])){
+    if(f.focus[st])return focusCam(f,f.focus[st]);
+    return {x:f.x+FW/2,y:f.y+FH/2,s:1}}
+  const m=parseShot(c),r=m.r||0,fx=f.x+FW/2,fy=f.y+FH/2;
+  const to={x:fx+m.dx,y:fy+m.dy,s:r?Math.max(m.s,rollFit(r)):m.s,r,ease:easeOf(m.ease),dur:m.dur,arc:m.arc,
+    hold:m.hold?{ms:m.hold.ms,x:fx+m.hold.dx,y:fy+m.hold.dy,s:m.hold.s,r:m.hold.r||0}:null};
+  to.drift=driftSpec(m.drift,STYLE&&STYLE.drift?STYLE.drift:0);
+  return to;
 }
 function fly(to,dur,noDip){
-  cancelAnimationFrame(raf);
-  const from=Object.assign({},cam),dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
-  if(STATIC||(dist<1&&Math.abs(to.s-from.s)<.001)){apply({x:to.x,y:to.y,s:to.s});settle();return 0}
-  if(REDUCE){apply({x:to.x,y:to.y,s:to.s});stage.classList.remove('cut');void stage.offsetWidth;stage.classList.add('cut');settle();return 260}
-  const travel=dist>700&&!noDip;dur=dur||(travel?2300:1150);
-  const lf=Math.log(from.s),lt=Math.log(to.s),ms=travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0,ldip=travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0;
+  cancelAnimationFrame(raf);stopDrift();
+  const from=Object.assign({},cam,{r:cam.r||0}),tr=to.r||0,dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
+  if(STATIC||(dist<1&&Math.abs(to.s-from.s)<.001&&Math.abs(tr-from.r)<.01)){apply({x:to.x,y:to.y,s:to.s,r:tr});settle();return 0}
+  if(REDUCE){apply({x:to.x,y:to.y,s:to.s,r:tr});stage.classList.remove('cut');void stage.offsetWidth;stage.classList.add('cut');settle();return 260}
+  const travel=dist>700&&!noDip;dur=to.dur||dur||(travel?2300:1150);
+  const lf=Math.log(from.s),lt=Math.log(to.s),ms=travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0,
+    ldip=to.surge?Math.log(to.surge):travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0,
+    fn=to.ease||ease,arc=to.arc||0,bulge=arc*(dist<1?90:Math.min(520,Math.max(120,dist*.22))),
+    nx=dist<1?0:-dy/dist,ny=dist<1?-1:dx/dist,
+    bank=(arc?-arc*2.2:0)+(STYLE&&STYLE.bank&&travel?STYLE.bank*Math.sign(dx||1)*Math.min(1,dist/2400):0)+(to.whip?7*Math.sign(dx||1):0)+(to.bank||0);
   stage.classList.add('flying');stage.classList.remove('rest');const t0=performance.now();
-  const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=ease(t);
-    apply({x:from.x+dx*e,y:from.y+dy*e,s:Math.exp(lf+(lt-lf)*e+ldip*Math.sin(Math.PI*t))});
-    if(t<1)raf=requestAnimationFrame(tick);else settle()};
+  const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=fn(t),w=Math.sin(Math.PI*t);
+    apply({x:from.x+dx*e+nx*bulge*w,y:from.y+dy*e+ny*bulge*w,s:Math.exp(lf+(lt-lf)*e+ldip*w),r:from.r+(tr-from.r)*e+bank*w});
+    if(t<1)raf=requestAnimationFrame(tick);else{settle();startDrift(to,to.drift)}};
   raf=requestAnimationFrame(tick);return dur;
 }
 function settle(){stage.classList.remove('flying');if(!stage.classList.contains('lightsout')&&!stage.classList.contains('overview'))stage.classList.add('rest')}
-function shot(k,st,dur,noDip){
-  clearTimeout(camT);const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));
+function shot(k,st,dur,noDip,opts){
+  clearTimeout(camT);const to=camFor(k,st);
+  if(opts){if(!to.ease&&opts.ease)to.ease=opts.ease;if(opts.surge)to.surge=opts.surge;if(opts.whip)to.whip=true}stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));
   const d=fly(to,dur,noDip);
   if(to.hold&&!STATIC)camT=setTimeout(()=>{fly(to.hold,1500);camT=setTimeout(()=>stage.classList.toggle('zoom',to.hold.s>1.02),1100)},d+to.hold.ms);
   return d;
@@ -597,16 +662,61 @@ function shot(k,st,dur,noDip){
 const WBis=c=>c.s===WB.finale.s&&c.x===WB.finale.x;
 
 function cutShot(k,st,position){
-  cancelAnimationFrame(raf);
+  cancelAnimationFrame(raf);stopDrift();
   clearTimeout(camT);
   clearTimeout(actT);
   clearTimeout(introT);
   stage.classList.remove('act','cut');
   const target=position||camFor(k,st);
   stage.classList.toggle('zoom',target.s>1.02&&!WBis(target));
-  apply({x:target.x,y:target.y,s:target.s});
+  apply({x:target.x,y:target.y,s:target.s,r:target.r||0});
   settle();
 }
+
+/* ════ frame transitions: glide, swoop, whip, zoom, wipe, iris, match-cut (see MOTION.md) ════ */
+const TRANSITIONS=new Set(['glide','swoop','whip','zoom','wipe','iris']);
+let fxT=0,trT=0;
+function transitionFor(prev,tgt,actChange){
+  if(STATIC||REDUCE||!prev)return null;
+  if(matchNames(prev,tgt).length)return 'match';
+  const own=tgt.el.dataset.transition;if(TRANSITIONS.has(own))return own;
+  if(actChange&&STYLE&&STYLE.act)return STYLE.act;
+  return TRANSITIONS.has(CFG.transition)?CFG.transition:'glide';
+}
+const matchNames=(a,b)=>a.backup||b.backup||Math.abs(a.i-b.i)!==1?[]:Object.keys(a.match).filter(n=>n in b.match);
+function fx(kind,dir,ms){
+  stage.style.setProperty('--tr-ms',ms+'ms');stage.style.setProperty('--dir',dir);
+  stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris');void stage.offsetWidth;stage.classList.add('tr-'+kind);
+  clearTimeout(fxT);fxT=setTimeout(()=>stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris'),ms+80)}
+function jump(k,st){
+  cancelAnimationFrame(raf);stopDrift();const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));apply({x:to.x,y:to.y,s:to.s,r:to.r||0});settle();startDrift(to,to.drift)}
+function framePos(e,root){
+  let x=0,y=0,n=e;while(n&&n!==root){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent}
+  if(n===root)return {x,y,w:e.offsetWidth,h:e.offsetHeight};
+  const fr=root.getBoundingClientRect(),r=e.getBoundingClientRect(),k=fr.width/FW||1;
+  return {x:(r.left-fr.left)/k,y:(r.top-fr.top)/k,w:r.width/k,h:r.height/k}}
+/* match-cut: land B's shared element exactly where A's was on screen, then glide to B's own shot */
+function matchCut(prev,tgt,k,st){
+  const name=matchNames(prev,tgt)[0],a=framePos(prev.match[name],prev.el),b=framePos(tgt.match[name],tgt.el);
+  const ax=prev.x+a.x+a.w/2,ay=prev.y+a.y+a.h/2,bx=tgt.x+b.x+b.w/2,by=tgt.y+b.y+b.h/2;
+  const s0=cam.s,s2=clamp(s0*Math.sqrt(a.w*a.h)/Math.max(1,Math.sqrt(b.w*b.h)),.45,2.4);
+  cancelAnimationFrame(raf);stopDrift();clearTimeout(camT);
+  apply({x:bx-(ax-cam.x)*s0/s2,y:by-(ay-cam.y)*s0/s2,s:s2,r:cam.r||0});
+  const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));return fly(to,1300,true)}
+
+/* ════ ambient atmosphere: light leaks, bokeh, particles, aurora (level = min(motion style, palette cap)) ════ */
+function ambientLevel(){return STATIC||REDUCE||PREVIEW||MODE!=='show'?0:Math.min((STYLE&&STYLE.ambient)||0,ambientCap())}
+function ambience(){
+  if(!stage)return;const lv=ambientLevel(),old=$('.cd-amb',stage);if(old)old.remove();
+  H.dataset.ambient=lv;
+  H.style.setProperty('--vig',lv&&STYLE?STYLE.vig:1);H.style.setProperty('--grain',lv&&STYLE?STYLE.grain:1);
+  if(!lv)return;
+  const r=rng(20260501),px=(a,b)=>(a+r()*(b-a)).toFixed(1);let h='<i class="amb-leak l1"></i><i class="amb-leak l2"></i>';
+  if(lv>=2)for(let i=0;i<7;i++)h+=`<i class="amb-bokeh" style="--x:${px(4,96)}%;--y:${px(6,94)}%;--z:${px(70,190)}px;--t:${px(30,60)}s;--o:${px(-30,0)}s;--c:${1+i%3}"></i>`;
+  if(lv>=3){for(let i=0;i<26;i++)h+=`<i class="amb-dust" style="--x:${px(0,100)}%;--s:${px(2,5)}px;--t:${px(18,42)}s;--o:${px(-42,0)}s;--d:${px(-70,70)}px;--a:${px(.25,.7)}"></i>`;
+    h+='<i class="amb-aurora a1"></i><i class="amb-aurora a2"></i>'}
+  stage.insertAdjacentHTML('afterbegin',`<div class="cd-amb" aria-hidden="true" data-level="${lv}">${h}</div>`)}
+document.addEventListener('deckpalettechange',()=>ambience());
 
 /* ════ steps, counters, typed text, media ════ */
 function setSteps(k,st){
@@ -638,6 +748,53 @@ function typed(arrive,instant=STATIC){
     if(el._on)return;el._on=true;
     let k=0;el.textContent='';el.classList.add('typing');const sp=+el.dataset.speed||28;
     el._typeDelay=setTimeout(()=>{clearInterval(el._iv);el._iv=setInterval(()=>{k++;el.textContent=el._full.slice(0,k);if(k>=el._full.length){clearInterval(el._iv);el.classList.remove('typing')}},sp)},(+el.dataset.delay||250)+arrive)}));
+}
+/* ════ content motion primitives (see MOTION.md): kinetic type, odometer, path trails ════ */
+function splitChars(el){
+  const text=el.textContent.replace(/\s+/g,' ').trim();let n=0;
+  const walk=node=>Array.from(node.childNodes).forEach(ch=>{
+    if(ch.nodeType===3){const fr=D.createDocumentFragment();
+      Array.from(ch.textContent).forEach(g=>{
+        if(/\s/.test(g)){fr.appendChild(D.createTextNode(' '));return}
+        const c=D.createElement('span');c.className='c';c.setAttribute('aria-hidden','true');c.style.setProperty('--i',n++);c.textContent=g;c.dataset.g=g;fr.appendChild(c)});
+      ch.replaceWith(fr)}
+    else if(ch.nodeType===1&&ch.tagName!=='BR'&&!ch.classList.contains('c'))walk(ch)});
+  walk(el);
+  el.insertAdjacentHTML('afterbegin','<span class="cd-sr">'+esc(text)+'</span>');
+}
+const GLYPHS='ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*+<>';
+function decode(arrive,instant=STATIC){
+  F.forEach((f,n)=>$$('.kin[data-kin="decode"]',f.el).forEach(el=>{
+    const cs=$$('.c',el);
+    if(!shown(el,n)||instant){cancelAnimationFrame(el._raf);el._done=shown(el,n);cs.forEach(c=>{c.textContent=c.dataset.g});return}
+    if(el._done)return;el._done=true;
+    const per=+el.dataset.speed||38,t0=performance.now()+(+(el.dataset.delay||250))+arrive;
+    const tick=t=>{let live=false;cs.forEach((c,i)=>{const p=(t-t0)/per-i;
+      if(p>=3||c.dataset.g===' ')c.textContent=c.dataset.g;else{live=true;c.style.opacity=p<0?0:1;c.textContent=GLYPHS[(Math.random()*GLYPHS.length)|0]}});
+      if(live)el._raf=requestAnimationFrame(tick);else cs.forEach(c=>{c.textContent=c.dataset.g;c.style.opacity=''})};
+    cs.forEach(c=>{c.textContent=c.dataset.g});el._raf=requestAnimationFrame(tick)}));
+}
+/* odometer: [data-odo="1284"] (+ data-pre, data-suf, data-dec, data-pad, data-sep) becomes rolling digit strips */
+function buildOdo(el){
+  const text=cfmt(el,+el.dataset.odo),strip=Array.from({length:20},(_,i)=>'<b>'+(i%10)+'</b>').join('');
+  const cells=Array.from(text);let k=cells.filter(g=>/\d/.test(g)).length;
+  el.setAttribute('aria-label',text);
+  el.innerHTML=cells.map(g=>/\d/.test(g)?`<span class="od" aria-hidden="true" style="--v:${10+ +g};--k:${--k}"><i>${strip}</i></span>`:`<span class="og" aria-hidden="true">${esc(g)}</span>`).join('');
+}
+/* path trails: svg path.trail draws itself while a glowing head travels along it */
+function trails(arrive,instant=STATIC){
+  F.forEach((f,n)=>$$('path.trail',f.el).forEach(path=>{
+    const L=path.getTotalLength?path.getTotalLength():0;if(!L)return;
+    if(!path._dot){const dot=D.createElementNS(SVGNS,'circle');dot.setAttribute('class','tdot');dot.setAttribute('r',path.dataset.head||6);
+      for(const prop of Array.from(path.style))if(prop.startsWith('--'))dot.style.setProperty(prop,path.style.getPropertyValue(prop));
+      path.after(dot);path._dot=dot;path.style.strokeDasharray=L+' '+L}
+    const dot=path._dot,place=p=>{const pt=path.getPointAtLength(L*p);dot.setAttribute('cx',pt.x);dot.setAttribute('cy',pt.y)};
+    const draw=p=>{path.style.strokeDashoffset=L*(1-p);place(p)};
+    if(!shown(path,n)||instant){cancelAnimationFrame(path._raf);path._done=shown(path,n);draw(path._done?1:0);dot.style.opacity=path._done&&instant?0:path._done?1:0;return}
+    if(path._done)return;path._done=true;dot.style.opacity=1;
+    const dur=+path.dataset.dur||1800,t0=performance.now()+(+(path.dataset.delay||200))+arrive,fn=easeOf(path.dataset.ease)||EASES.inout;
+    const tick=t=>{const p=clamp((t-t0)/dur,0,1);draw(fn(p));if(p<1)path._raf=requestAnimationFrame(tick);else if(path.dataset.keep==null)dot.style.opacity=0};
+    draw(0);path._raf=requestAnimationFrame(tick)}));
 }
 function media(){F.forEach((f,n)=>$$('video',f.el).forEach(v=>{if(!v.hasAttribute('data-autoplay'))return;v.muted=true;v.playsInline=true;
   if(shown(v,n))v.play().catch(()=>{});else v.pause()}))}
@@ -676,7 +833,7 @@ function go(ni,nst,opt={}){
   if(overview)setOverview(false,true);
   const fwd=ni>cur||(ni===cur&&nst>step),change=ni!==cur||opt.force;
   cur=ni;step=nst;const last=F[cur].cams[step]==='world';
-  stage.classList.toggle('lightsout',last);
+  stage.classList.toggle('lightsout',last);stage.classList.toggle('on-title',target.el.matches('.a-title,:has(> .in .p-title)'));
   stage.classList.toggle('qa-cut',instant);
   let arrive=0;
   if(change){const tgt=F[cur].el;
@@ -687,9 +844,17 @@ function go(ni,nst,opt={}){
       cutShot(cur,step,opt.camera);
     }else{
       const actChange=fwd&&previous.act!==target.act&&!opt.quiet;
-      if(actChange)showAct(target.act);
-      dur=CFG.transition==='swoop'?shot(cur,step,actChange?3100:0):shot(cur,step,actChange?3100:1400,!actChange);
-      arrive=STATIC?0:Math.round(dur*(actChange?.72:.6));
+      const kind=transitionFor(previous,target,actChange)||(CFG.transition==='swoop'?'swoop':'glide');
+      clearTimeout(trT);
+      const cover=kind==='wipe'||kind==='iris';
+      if(actChange&&!cover)showAct(target.act);
+      const dir=Math.sign(target.x-previous.x)||1;
+      if(kind==='match'){dur=matchCut(previous,target,cur,step)}
+      else if(kind==='whip'){dur=shot(cur,step,actChange?2400:900,true,{ease:EASES.expoio,whip:true});fx('whip',dir,dur)}
+      else if(kind==='zoom'){dur=shot(cur,step,actChange?3100:1700,true,{surge:2.6});fx('zoom',dir,dur)}
+      else if(cover){dur=960;fx(kind,dir,dur);trT=setTimeout(()=>{jump(cur,step);if(actChange)showAct(target.act)},380)}
+      else dur=kind==='swoop'?shot(cur,step,actChange?3100:0):shot(cur,step,actChange?3100:1400,!actChange);
+      arrive=STATIC?0:Math.round(dur*(actChange?.72:kind==='match'?.3:.6));
     }
     stage.style.setProperty('--arrive',arrive+'ms');void tgt.offsetWidth;tgt.classList.add('is-active');
     clearTimeout(arrT);arrT=setTimeout(()=>stage.style.setProperty('--arrive','0ms'),dur+60);
@@ -702,7 +867,7 @@ function go(ni,nst,opt={}){
     shot(cur,step,last?3600:0,true);
   }
   if(last)MAIN.forEach(f=>{if(f.i!==cur){f.el.classList.add('seen');setSteps(f.i,f.steps)}});
-  setSteps(cur,step);hud();counters(arrive,STATIC||instant);typed(arrive,STATIC||instant);media();
+  setSteps(cur,step);hud();counters(arrive,STATIC||instant);typed(arrive,STATIC||instant);decode(arrive,STATIC||instant);trails(arrive,STATIC||instant);media();
   try{history.replaceState(null,'','#slide='+(cur+1)+'&step='+step)}catch(e){}
   window.dispatchEvent(new CustomEvent('deckchange',{detail:{slide:cur,step,title:F[cur].title}}));
   sync();
@@ -984,10 +1149,11 @@ function boot(){
   if(!MAIN.length){console.warn('[deck] no main .frame elements');return}
   colors.refresh();
   if(MODE==='presenter')return presenter();
-  $$('.split').forEach(splitWords);
+  $$('.split').forEach(splitWords);$$('.kin').forEach(splitChars);$$('[data-odo]').forEach(buildOdo);
   if(MODE==='print'){printMode();return}
   stage=$('#stage');world=$('#world');stage.classList.toggle('show-acts-on-zoom',WORLD.showActsOnZoom===true);
   layout();buildWorld();buildChrome();colors.refresh();
+  PAR=F.map(f=>[f,$$('[data-depth]',f.el).map(e=>[e,+e.dataset.depth||0])]).filter(([f,l])=>l.length);PARN=PAR.length;ambience();
   mini=$('.cd-minimap rect.v');whereEl=$('.cd-hud .where');segs=$$('.cd-hud .acts>div');card=$('.cd-actcard');live=$('#cd-live');
   F.forEach(f=>{f.el.setAttribute('role','group');f.el.setAttribute('aria-roledescription','slide');
     f.el.setAttribute('aria-label',f.backup?`Q&A ${frameNumber(f)}: ${f.title}`:`${frameNumber(f)} of ${MAIN.length}: ${f.title}`)});
@@ -995,13 +1161,14 @@ function boot(){
   window.deck={go:(s,t)=>go(s,t||0,{quiet:true}),next,prev,jump:jumpToBackup,back:returnToStory,get:()=>[cur,step],count:F.length,mainCount:MAIN.length,steps:F.map(f=>f.steps),
     frames:F.map(f=>({title:f.title,id:f.el.id,backup:f.backup,act:f.act,steps:f.steps,minutes:f.minutes,x:f.x,y:f.y})),notes:()=>F.map(f=>f.notes),
     setPalette:colors.set,palette:colors.get,palettes:colors.ids,cyclePalette:colors.cycle,
-    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.4.0',upstreamVersion:'1.2'};
+    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.5.0',upstreamVersion:'1.2',
+    motion:{style:()=>CFG.motion||null,transitions:[...TRANSITIONS],eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:ambientLevel,cap:ambientCap}};
   window.__deck=window.deck;
   const h=parseHash();
   if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}
   /* opening shot: pulled back in the dark, push in to the title */
   cur=0;step=0;apply({x:F[0].x+FW/2,y:F[0].y+FH/2,s:REDUCE?1:.62});
-  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');setSteps(0,0);hud();counters(900);typed(900);
+  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');stage.classList.toggle('on-title',F[0].el.matches('.a-title,:has(> .in .p-title)'));setSteps(0,0);hud();counters(900);typed(900);decode(900);trails(900);
   shield();
   if(!REDUCE)introT=setTimeout(()=>{
     if(PREVIEW&&(cur!==0||step!==0))return;

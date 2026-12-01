@@ -9,7 +9,7 @@ import re
 import tempfile
 
 from apply_design import check_motion
-from build_deck import ASSETS, SourceInfo, build, design_artifact_styles, read_config
+from build_deck import ASSETS, SourceInfo, build, design_artifact_styles, expand_icons, read_config
 from palettes import load_registry
 
 
@@ -26,7 +26,7 @@ def build_comparison(source=None, override=None, designs=None):
             raise ValueError('Unknown design: ' + ', '.join(unknown) + '. Available: ' + ', '.join(registry))
         deck = build(source, config, comparison_designs=())
         frames = re.compile(r'<section\b.*?</section>', re.S)
-        if frames.findall(deck) != frames.findall(source):
+        if frames.findall(deck) != frames.findall(expand_icons(source)):
             raise ValueError('The comparison build changed frame markup')
         data['deck'] = b64encode(deck.encode('utf-8')).decode('ascii')
     elif override is not None or designs is not None:

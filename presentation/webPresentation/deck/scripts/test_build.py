@@ -11,7 +11,127 @@ from apply_design import apply_design, write_design
 from compare_deck import build_comparison
 
 
+def frame(steps=0, cams='[[0,0,1]]', attrs='', inner='<h2 class="h">Frame.</h2>'):
+    return f'<section class="frame" data-act="0" data-steps="{steps}" data-cams=\'{cams}\' {attrs}><div class="in">{inner}</div></section>'
+
+
+class MotionValidationTests(unittest.TestCase):
+    CONFIG = {'acts': [{'k': 'Prologue', 't': 'One'}]}
+
+    def build(self, *frames, **config):
+        return build(''.join(frames), {**self.CONFIG, **config})
+
+    def test_new_transitions_and_motion_styles_are_accepted(self):
+        for transition in ('glide', 'swoop', 'whip', 'zoom', 'wipe', 'iris'):
+            self.build(frame(), frame(attrs=f'data-transition="{transition}"'), transition=transition, motion='dramatic')
+        with self.assertRaisesRegex(ValueError, 'motion must be one of'):
+            self.build(frame(), motion='wild')
+        with self.assertRaisesRegex(ValueError, 'data-transition must be one of'):
+            self.build(frame(), frame(attrs='data-transition="spin"'))
+
+    def test_shot_objects_and_presets_are_checked(self):
+        good = '[[0,0,1],{"move":"orbit-right","x":40,"ease":[0.2,0.8,0.2,1],"dur":1800,"drift":{"ms":9000,"s":0.03}},"dutch-left"]'
+        self.build(frame(2, good))
+        bad = {
+            'unknown move': '[[0,0,1],"spin-around"]',
+            'unknown shot key': '[[0,0,1],{"zoom":2}]',
+            'roll must be between': '[[0,0,1],{"roll":40}]',
+            'ease must be one of': '[[0,0,1],{"ease":"bouncy"}]',
+            'cubic-bezier x values': '[[0,0,1],{"ease":[2,0,0.5,1]}]',
+            'dur must be between': '[[0,0,1],{"dur":5}]',
+            'must be a finite number': '[[0,0,1],{"x":"far"}]',
+            'unknown drift key': '[[0,0,1],{"drift":{"speed":1}}]',
+        }
+        for message, cams in bad.items():
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.build(frame(1, cams))
+
+    def test_depth_masks_kinetic_type_and_odometers_are_checked(self):
+        self.build(frame(inner='<p data-depth="0.3">a</p><i class="mk" data-mask="iris"></i><h2 class="kin" data-kin="decode">x</h2><b data-odo="12.5">0</b>'))
+        for inner, message in (('<p data-depth="2">a</p>', 'data-depth must be between'),
+                               ('<p data-depth="far">a</p>', 'data-depth must be a number'),
+                               ('<i class="mk" data-mask="spiral"></i>', 'data-mask must be one of'),
+                               ('<h2 class="kin" data-kin="shake">x</h2>', 'data-kin must be one of'),
+                               ('<b data-odo="lots">0</b>', 'data-odo must be a number')):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.build(frame(inner=inner))
+
+    def test_match_cuts_need_exactly_two_consecutive_frames(self):
+        shared = lambda: '<div data-match="logo">x</div>'
+        self.build(frame(inner=shared()), frame(inner=shared()))
+        with self.assertRaisesRegex(ValueError, 'exactly two consecutive frames'):
+            self.build(frame(inner=shared()), frame())
+        with self.assertRaisesRegex(ValueError, 'exactly two consecutive frames'):
+            self.build(frame(inner=shared()), frame(), frame(inner=shared()))
+        with self.assertRaisesRegex(ValueError, 'exactly two consecutive frames'):
+            self.build(frame(inner=shared()), frame(inner=shared()), frame(inner=shared()))
+
+    def test_palette_ambient_cap_is_validated_and_embedded(self):
+        registry = load_registry(ASSETS / 'palettes.json')
+        custom = dict(registry['epam-ai'], label='Calm', ambient=0)
+        out = build(frame(), {'acts': [{'k': 'A', 't': 'B'}], 'palettes': {'calm': custom}, 'palette': 'calm'})
+        self.assertIn('"ambient": 0', out)
+        for bad in (4, -1, True, 1.5, '2'):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'ambient must be a whole number'):
+                load_registry(ASSETS / 'palettes.json', {'calm': dict(custom, ambient=bad)})
+
+    def test_python_and_runtime_motion_vocabularies_agree(self):
+        import build_deck
+        runtime = (ASSETS / 'runtime.js').read_text(encoding='utf-8')
+        moves = re.search(r'const MOVES=\{(.*?)\};\nconst DRIFT', runtime, re.S)[1]
+        self.assertEqual(set(re.findall(r"(?:^|,|\n)\s*'?([a-z][a-z-]*)'?:\{", moves)), set(build_deck.MOVE_PRESETS))
+        eases = re.search(r'const EASES=\{(.*?)\};\nconst easeOf', runtime, re.S)[1]
+        self.assertEqual(set(re.findall(r'(?:^|,|\n)\s*([a-z]+):', eases)), set(build_deck.EASE_NAMES))
+        self.assertEqual(set(re.findall(r"'([a-z]+)'", re.search(r'const TRANSITIONS=new Set\(\[(.*?)\]\)', runtime)[1])), set(build_deck.TRANSITIONS))
+        styles = re.search(r'const STYLES=\{(.*?)\};\nconst STYLE=', runtime, re.S)[1]
+        self.assertEqual(set(re.findall(r'([a-z]+):\{', styles)), set(build_deck.MOTION_STYLES))
+        css = (ASSETS / 'motion.css').read_text(encoding='utf-8')
+        self.assertEqual(set(re.findall(r'data-mask="([a-z-]+)"', css)) | {'wipe-l'}, set(build_deck.MASKS))
+        self.assertEqual(set(re.findall(r'data-kin="([a-z]+)"', css)) | {'chars'}, set(build_deck.KINETIC))
+
+
+class MotionLintTests(unittest.TestCase):
+    def test_lint_flags_runs_of_bold_motion_and_kinetic_overuse(self):
+        from lint_deck import lint
+        bold = ''.join(frame(attrs='data-transition="whip"') for _ in range(3))
+        errors, warnings = lint(bold)
+        self.assertEqual(errors, [])
+        self.assertTrue(any('third frame in a row' in w for w in warnings))
+        calm = frame(attrs='data-transition="whip"') + frame() + frame(attrs='data-transition="wipe"')
+        self.assertFalse(any('in a row' in w for w in lint(calm)[1]))
+        tilted = ''.join(frame(1, '[[0,0,1],"dutch-left"]') for _ in range(3))
+        self.assertTrue(any('in a row' in w for w in lint(tilted)[1]))
+        crowded = frame(inner='<h2 class="h kin">a.</h2><h3 class="kin">b</h3><p class="kin">c</p>')
+        self.assertTrue(any('kinetic-type' in w for w in lint(crowded)[1]))
+
+
 class BuildTests(unittest.TestCase):
+    def test_decks_built_with_the_previous_engine_can_still_be_restyled(self):
+        from apply_design import MOTION_FUNCTIONS, LEGACY_MOTION, function_block
+        import hashlib
+        legacy = json.loads((Path(__file__).parent / 'fixtures/legacy-motion-2.4.0.json').read_text(encoding='utf-8'))
+        self.assertEqual(hashlib.sha256(json.dumps([legacy[n] for n in MOTION_FUNCTIONS]).encode()).hexdigest() in LEGACY_MOTION, True)
+        deck = build((ASSETS / 'sources/starter.html').read_text())
+        old = deck
+        for name in MOTION_FUNCTIONS:
+            old = old.replace(function_block(old, name), legacy[name])
+        self.assertNotEqual(old, deck)
+        restyled, details = apply_design(old, 'ah')
+        self.assertTrue(details['framesByteIdentical'])
+        self.assertIn('data-palette="ah"', restyled)
+
+    def test_icon_references_expand_to_the_stored_svg_and_unknown_names_fail(self):
+        from build_deck import expand_icons
+        svg = (ASSETS / 'icons/azure-aks.svg').read_bytes()
+        out = expand_icons('<image href="icon:azure-aks" width="18"/>')
+        self.assertEqual(out, f'<image href="data:image/svg+xml;base64,{b64encode(svg).decode()}" width="18"/>')
+        with self.assertRaisesRegex(ValueError, 'Unknown icon "icon:nope"'):
+            expand_icons('<image href="icon:nope"/>')
+        blueprint = (ASSETS.parent / 'archetypes/blueprint.html').read_text(encoding='utf-8')
+        self.assertNotIn('base64', blueprint)
+        acts = [{'k': f'Act {i}', 't': 'x'} for i in range(5)]
+        self.assertEqual(build(blueprint, {'acts': acts}).count('data:image/svg+xml;base64,'), 8)
+
     def test_builder_rejects_cameras_that_do_not_match_steps(self):
         source = (ASSETS / 'sources/starter.html').read_text()
         broken = source.replace('data-steps="2" data-act="1" data-cams=\'[[0, 0, 1], [0, 0, 1], [0, 0, 1]]\'',
@@ -60,7 +180,7 @@ class BuildTests(unittest.TestCase):
             build_comparison(source, designs=['base', 'typo'])
         with self.assertRaisesRegex(ValueError, 'different designs'):
             build_comparison(source, designs=['base', 'base'])
-        modified = source.replace('dur=dur||(travel?2300:1150)', 'dur=dur||(travel?2900:1150)')
+        modified = source.replace('dur=to.dur||dur||(travel?2300:1150)', 'dur=to.dur||dur||(travel?2900:1150)')
         with self.assertRaisesRegex(ValueError, 'Custom motion'):
             build_comparison(modified)
 
@@ -128,7 +248,7 @@ class BuildTests(unittest.TestCase):
 
     def test_custom_motion_or_scripts_are_not_silently_replaced(self):
         source = build((ASSETS / 'sources/starter.html').read_text())
-        custom = source.replace('dur=dur||(travel?2300:1150)', 'dur=dur||(travel?2900:1150)')
+        custom = source.replace('dur=to.dur||dur||(travel?2300:1150)', 'dur=to.dur||dur||(travel?2900:1150)')
         self.assertNotEqual(custom, source)
         for text in [custom, source.replace('</body>', '<script>window.customStory=true;</script></body>')]:
             with tempfile.TemporaryDirectory() as temp:

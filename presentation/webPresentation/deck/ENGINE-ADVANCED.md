@@ -6,6 +6,8 @@ Read this only for testing hooks and URL parameters, migrated decks that need a 
 
 `window.deck` and its compatibility alias `window.__deck` expose `go(frameIndex, step)`, `next()`, `prev()`, `toggleTheme()`, `setPalette(id)`, `palette()`, `palettes`, `cyclePalette()`, `get()`, `steps`, `cam()`, `overview(on)`, `presenter()`, `frames`, `notes()` and `config`. Frame indexes are zero-based. Both API names refer to the same object. `scripts/shoot.js` drives either API; add `--palette all` for the full palette/appearance matrix.
 
+`deck.motion` exposes the motion engine for tests: `style()`, `ambient()` (effective atmosphere level), `cap()` (the palette's cap), `eases`, `moves`, `transitions`, `ease(name, t)`, `rollFit(deg)` and `parseShot(entry)`. `scripts/test_motion.js` drives it with a fake clock; `shoot.js --film F:S` films one move.
+
 `jump(backupId)` opens an appendix frame and `back()` restores the saved position. `frames[].backup` identifies appendix frames, and `mainCount` gives the story length. `count`, `steps`, `go` and the slide hash still use the complete frame list.
 
 Generated modern components may infer steps from `data-step` and `data-hl`; an explicit `data-steps` still wins. `data-cams` accepts the original array or a sparse object keyed by step. A legacy `"world"` shot is retained. `data-finale` adds one final world shot, so use one convention per frame.

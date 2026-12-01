@@ -44,6 +44,9 @@ def load_registry(path: Path, extra=None):
             raise ValueError(f'{key}: defaultMode must be dark or light')
         if palette.get('treatment') not in ('heritage', 'gradient', 'solid'):
             raise ValueError(f'{key}: invalid treatment')
+        ambient = palette.get('ambient')
+        if ambient is not None and (type(ambient) is not int or not 0 <= ambient <= 3):
+            raise ValueError(f'{key}: ambient must be a whole number from 0 to 3')
         modes = palette.get('modes')
         if key == 'base':
             if modes != {}:
