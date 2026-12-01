@@ -12,6 +12,18 @@ from compare_deck import build_comparison
 
 
 class BuildTests(unittest.TestCase):
+    def test_icon_references_expand_to_the_stored_svg_and_unknown_names_fail(self):
+        from build_deck import expand_icons
+        svg = (ASSETS / 'icons/azure-aks.svg').read_bytes()
+        out = expand_icons('<image href="icon:azure-aks" width="18"/>')
+        self.assertEqual(out, f'<image href="data:image/svg+xml;base64,{b64encode(svg).decode()}" width="18"/>')
+        with self.assertRaisesRegex(ValueError, 'Unknown icon "icon:nope"'):
+            expand_icons('<image href="icon:nope"/>')
+        blueprint = (ASSETS.parent / 'archetypes/blueprint.html').read_text(encoding='utf-8')
+        self.assertNotIn('base64', blueprint)
+        acts = [{'k': f'Act {i}', 't': 'x'} for i in range(5)]
+        self.assertEqual(build(blueprint, {'acts': acts}).count('data:image/svg+xml;base64,'), 8)
+
     def test_builder_rejects_cameras_that_do_not_match_steps(self):
         source = (ASSETS / 'sources/starter.html').read_text()
         broken = source.replace('data-steps="2" data-act="1" data-cams=\'[[0, 0, 1], [0, 0, 1], [0, 0, 1]]\'',

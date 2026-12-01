@@ -267,6 +267,27 @@ def validate_world(config: dict, frame_count: int) -> None:
             raise ValueError("Each aura needs a color, positive size, and alpha between 0 and 1")
 
 
+ICON_REF = re.compile(r'(\bhref=")icon:([a-z0-9-]+)(")')
+
+
+def expand_icons(source: str) -> str:
+    """Replace href="icon:<name>" with the data URI of assets/icons/<name>.svg.
+
+    Archetypes reference icons by name so agents read a few bytes instead of a
+    base64 payload; the offline output still embeds every icon it uses.
+    """
+    icons = (ASSETS / 'icons').resolve()
+
+    def data_uri(match):
+        file = (icons / f'{match[2]}.svg').resolve()
+        if not file.is_relative_to(icons) or not file.is_file():
+            known = ', '.join(sorted(p.stem for p in icons.glob('*.svg')))
+            raise ValueError(f'Unknown icon "icon:{match[2]}"; available: {known}')
+        return f'{match[1]}data:image/svg+xml;base64,{b64encode(file.read_bytes()).decode("ascii")}{match[3]}'
+
+    return ICON_REF.sub(data_uri, source)
+
+
 def validate_cameras(frame: dict, number: int) -> None:
     """Reject a frame whose data-cams cannot match its data-steps (ENGINE.md, frame contract)."""
     if "data-steps" not in frame or "data-cams" not in frame:
@@ -288,6 +309,7 @@ def validate_cameras(frame: dict, number: int) -> None:
 
 
 def build(source: str, override: dict | None = None, *, comparison_designs=None) -> str:
+    source = expand_icons(source)
     info = SourceInfo(source)
     frames = re.findall(r"<section\b.*?</section>", source, re.S)
     if not frames or len(frames) != len(info.frames):

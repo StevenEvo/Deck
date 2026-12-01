@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 
-from build_deck import ASSETS, SourceInfo, build, read_config
+from build_deck import ASSETS, SourceInfo, build, expand_icons, read_config
 from palettes import load_registry
 
 MOTION_FUNCTIONS = ('model', 'layout', 'buildWorld', 'camFor', 'fly', 'shot',
@@ -61,7 +61,7 @@ def apply_design(source, design, mode='keep'):
     origin = str(config.get('designSourceId', config['id']))
     config.update({'designSourceId': origin, 'id': origin + '-' + design, 'palette': design})
     output = build(source, config)
-    before = re.findall(r'<section\b.*?</section>', source, re.S)
+    before = re.findall(r'<section\b.*?</section>', expand_icons(source), re.S)
     if re.findall(r'<section\b.*?</section>', output, re.S) != before:
         raise ValueError('The design application changed frame markup')
     explicit_steps = all(re.fullmatch(r'\d+', f.get('data-steps', '')) for f in info.frames)

@@ -66,4 +66,6 @@ Architecture frames show official vendor icons where a box names a vendor servic
 - AWS: the Architecture Icons asset package from `https://aws.amazon.com/architecture/icons/`
 - GitHub: the Octicons `mark-github` path, drawn inline with `fill="currentColor"`.
 
-Download archives into a fresh empty directory. Embed each icon as a base64 data URI, in SVG as `<image href="data:image/svg+xml;base64,…" width="18" height="18">` and in HTML as `<img src="…">`, so the deck stays offline and light mode leaves the icon's colours alone. Place an icon left of its box title and shift the title right to keep the pair centred.
+Download archives into a fresh empty directory. Save each icon you use as `assets/icons/<name>.svg` and reference it as `<image href="icon:<name>" width="18" height="18"/>` inside an inline SVG. Only `href="icon:<name>"` references are expanded (names use lowercase letters, digits and hyphens). The builder embeds each referenced icon as a base64 data URI, so the deck stays offline and light mode leaves the icon's colours alone, while the source stays small. A reference to a missing icon fails the build and lists the available names. Place an icon left of its box title and shift the title right to keep the pair centred.
+
+Bundled icons: `azure-api-management`, `azure-ai-content-safety`, `azure-aks`, `azure-ai-foundry`, `azure-databricks`, `azure-entra`, `azure-container-apps`, `azure-observability`.
