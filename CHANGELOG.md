@@ -2,6 +2,17 @@
 
 History of the deck skill, kept outside the skill folder so agents do not load it.
 
+## Cinematic motion update (2.5.0)
+
+- **Camera moves:** `data-cams` shots may be objects (`x y s roll arc ease dur drift hold`) or named moves (`push`, `orbit-*`, `dutch-*`, `drift`, `snap`, `settle`); per-shot easing (named or cubic-bezier), roll with automatic scale fit, curved arcs with banking, drift while a shot holds, `data-depth` parallax.
+- **Content motion:** masked reveals (`.mk`), kinetic type (`.kin`), rack-focus spotlight (`.rack`), odometer rolls (`data-odo`) and path trails (`path.trail`).
+- **Transitions:** `whip`, `zoom`, `wipe`, `iris` (deck default or per-frame `data-transition`) and an automatic match-cut from `data-match`.
+- **Atmosphere:** light leaks, bokeh, dust, aurora, vignette and grain; level is the lower of the motion style and the palette's `ambient` cap (solid designs cap at 1).
+- **Motion style** (`restrained`, `cinematic`, `dramatic`) in the config; unset keeps previous behaviour exactly (all 60 camera positions of the example deck are unchanged). New decks default to `cinematic` via the starter.
+- `apply_design.py` accepts decks built with the 2.4.0 engine (signature allow-list plus fixture test). The builder validates the new syntax; `lint_deck.py` adds pacing hints.
+- `shoot.js --film F:S` filmstrips one move; `scripts/test_motion.js` runs numeric motion tests on a fake clock; `MOTION.md` and the motion gallery document and show every effect.
+- Prebuilt `assets/*.html` regenerated from their sources.
+
 ## Token-efficiency update
 
 - `shoot.js --sheet` writes contact sheets (six steps per image, flagged steps outlined red) and prints errors and layout warnings, replacing one image per step.

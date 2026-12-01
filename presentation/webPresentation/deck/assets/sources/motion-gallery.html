@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Motion gallery</title>
+<style>
+/* motion gallery: demo tiles only; colours come from palette roles */
+.mg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:40px}
+.mg-tile{height:150px;border-radius:14px;border:1px solid var(--line2);display:flex;align-items:flex-end;padding:14px 16px;
+  background:color-mix(in srgb,var(--c,var(--blue)) 18%,var(--panel));font:600 15px var(--mono);color:var(--txt);letter-spacing:.04em}
+.mg-cap{position:absolute;left:96px;bottom:150px;right:96px;font-size:30px;font-weight:300;color:var(--txt2)}
+.mg-cap b{color:var(--lit);font-weight:700}
+.mg-row{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:52px}
+.mg-card{border-radius:16px;border:1px solid var(--line2);padding:26px 28px;background:var(--panel);min-height:210px}
+.mg-card h3{margin:0 0 10px;font-size:26px;color:var(--c,var(--blue))}
+.mg-card p{margin:0;color:var(--txt2);font-size:17px;line-height:1.5}
+.mg-num{font-size:104px;font-weight:700;color:var(--c,var(--blue))}
+.mg-lbl{font:600 13px var(--mono);letter-spacing:.14em;color:var(--txt3);text-transform:uppercase}
+.mg-big{font-size:150px;font-weight:800;letter-spacing:-.02em;margin:130px 0 0;color:var(--txt)}
+.mg-badge{position:absolute;border-radius:22px;background:var(--lit);color:var(--void);display:flex;align-items:center;justify-content:center;font-weight:800}
+.mg-lines{display:grid;gap:26px;margin-top:44px}
+.mg-lines .kin{font-size:56px;font-weight:700;color:var(--txt);line-height:1.05}
+.mg-lines small{display:block;font:600 12px var(--mono);letter-spacing:.14em;color:var(--txt3);text-transform:uppercase;margin-bottom:6px}
+.mg-grid3{position:absolute;inset:0;background-image:radial-gradient(var(--line3) 2px,transparent 2.4px);background-size:70px 70px;opacity:.55}
+.mg-chip{display:inline-block;border-radius:999px;padding:12px 24px;background:var(--lit);color:var(--void);font-weight:700;font-size:22px}
+</style></head>
+<body><div id="viewport"><div id="stage"><div id="world">
+
+<!-- Prologue -->
+<section class="frame deck-modern" data-act="0" data-steps="0" data-cams='[[0,0,1]]' style="--lit:var(--blue)">
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">Motion gallery · moves, primitives, transitions, atmosphere</p>
+    <h1 class="h kin" data-kin="settle" style="font-size:132px;margin-top:150px;line-height:1">Cinematic <span class="lit">motion.</span></h1>
+    <p class="lede fx" style="--d:1500ms">Every effect here is one attribute away. <strong>Press → to move through the world.</strong></p>
+  </div>
+  <aside class="notes"><p>Open with the title, then walk the four acts: camera moves, content motion, transitions and atmosphere. Built with the dramatic Motion style, so palette caps decide how much atmosphere you see.</p></aside>
+</section>
+
+<!-- Act I · camera moves -->
+<section class="frame deck-modern" data-act="1" data-steps="4" style="--lit:var(--teal)"
+  data-cams='[[0,0,1],"push","orbit-right","dutch-left","settle"]'>
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">data-cams · named moves</p>
+    <h2 class="h split" style="--d:250ms">Name the move. <span class="lit">The camera does the rest.</span></h2>
+    <div class="mg-grid">
+      <div class="mg-tile fx" style="--c:var(--blue);--d:600ms">push</div><div class="mg-tile fx" style="--c:var(--teal);--d:700ms">orbit-right</div><div class="mg-tile fx" style="--c:var(--violet);--d:800ms">dutch-left</div>
+      <div class="mg-tile fx" style="--c:var(--amber);--d:900ms">drift</div><div class="mg-tile fx" style="--c:var(--blue);--d:1000ms">snap</div><div class="mg-tile fx" style="--c:var(--teal);--d:1100ms">settle</div>
+    </div>
+    <p class="mg-cap rv" data-step="1" data-until="1"><b>push</b> — a slow dolly toward the subject.</p>
+    <p class="mg-cap rv" data-step="2" data-until="2"><b>orbit-right</b> — an arc with a gentle bank.</p>
+    <p class="mg-cap rv" data-step="3" data-until="3"><b>dutch-left</b> — a tilted frame for tension.</p>
+    <p class="mg-cap rv" data-step="4"><b>settle</b> — ease back to rest.</p>
+  </div>
+  <aside class="notes"><p>Each click is one named move: push, orbit-right, dutch-left, then settle. Roll shots scale themselves so no corner of the frame goes empty.</p></aside>
+</section>
+
+<section class="frame deck-modern" data-act="1" data-steps="3" style="--lit:var(--violet)"
+  data-cams='[[0,0,1],{"x":-260,"y":110,"s":1.3,"arc":1,"dur":2200,"ease":"soft"},{"x":260,"y":-90,"s":1.3,"arc":-1,"dur":2400,"ease":"back"},[0,0,1]]'>
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">object shots · arc, ease, duration</p>
+    <h2 class="h split" style="--d:250ms">Curved paths and <span class="lit">custom easing.</span></h2>
+    <svg viewBox="0 0 1400 300" width="1400" height="300" style="margin-top:54px" aria-hidden="true">
+      <path class="draw en" pathLength="1" d="M60,230 C380,10 700,300 1000,90 S1300,150 1340,60" fill="none" stroke="var(--violet)" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="60" cy="230" r="11" fill="var(--teal)"/><circle cx="1340" cy="60" r="11" fill="var(--amber)"/>
+    </svg>
+    <p class="mg-cap rv" data-step="1" data-until="1"><b>arc: 1, ease: soft</b> — bows to one side while it banks.</p>
+    <p class="mg-cap rv" data-step="2" data-until="2"><b>arc: −1, ease: back</b> — the other way, with a little overshoot.</p>
+    <p class="mg-cap rv" data-step="3"><b>{ x, y, s, roll, ease, dur }</b> — any shot can say exactly how it moves.</p>
+  </div>
+</section>
+
+<section class="frame deck-modern" data-act="1" data-steps="3" style="--lit:var(--blue)"
+  data-cams='[[0,0,1],[-260,0,1.12],[260,0,1.12],[0,0,1]]'>
+  <div class="in">
+    <div class="mg-grid3" data-depth="-0.28"></div>
+    <p class="kick fx" style="--d:120ms">data-depth · parallax</p>
+    <h2 class="h split" style="--d:250ms">Layers that <span class="lit">move at different speeds.</span></h2>
+    <div class="mg-row" data-depth="0.08">
+      <div class="mg-card" style="--c:var(--blue)"><h3>Far</h3><p>depth −0.28 · the dot grid trails the camera.</p></div>
+      <div class="mg-card" style="--c:var(--teal)"><h3>Middle</h3><p>depth 0.08 · these cards ride almost with the frame.</p></div>
+      <div class="mg-card" style="--c:var(--violet)"><h3>Near</h3><p>depth 0.45 · the chip below races ahead.</p></div>
+    </div>
+    <span class="mg-chip" data-depth="0.45" style="position:absolute;left:1120px;top:660px">foreground</span>
+    <p class="mg-cap rv" data-step="3">Pan the camera and the depth appears — <b>no extra markup.</b></p>
+  </div>
+</section>
+
+<!-- Act II · content motion -->
+<section class="frame deck-modern" data-act="2" data-steps="3" style="--lit:var(--amber)" data-cams='[[0,0,1],[0,0,1],[0,0,1],[0,0,1]]'>
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">.mk · masked reveals</p>
+    <h2 class="h split" style="--d:250ms">Reveal through <span class="lit">a shape,</span> not a fade.</h2>
+    <div class="mg-grid">
+      <div class="mg-tile mk" data-mask="wipe-l" style="--c:var(--blue);--d:700ms">wipe-l</div>
+      <div class="mg-tile mk" data-mask="curtain" style="--c:var(--teal);--d:900ms">curtain</div>
+      <div class="mg-tile mk" data-mask="wipe-up" data-step="1" style="--c:var(--violet)">wipe-up · step 1</div>
+      <div class="mg-tile mk" data-mask="diag" data-step="2" style="--c:var(--amber)">diag · step 2</div>
+      <div class="mg-tile mk" data-mask="iris" data-step="3" style="--c:var(--blue)">iris · step 3</div>
+      <div class="mg-tile mk" data-mask="wipe-r" data-step="3" style="--c:var(--teal);--d:400ms">wipe-r · step 3</div>
+    </div>
+  </div>
+</section>
+
+<section class="frame deck-modern" data-act="2" data-steps="2" style="--lit:var(--teal)" data-cams='[[0,0,1],[0,0,1],[0,0,1]]'>
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">.kin · kinetic type</p>
+    <h2 class="h split" style="--d:250ms">Type that <span class="lit">arrives.</span></h2>
+    <div class="mg-lines">
+      <div><small>chars</small><div class="kin" data-kin="chars" style="--d:700ms">Characters rise from blur.</div></div>
+      <div><small>wave · step 1</small><div class="kin" data-kin="wave" data-step="1">A wave settles each letter.</div></div>
+      <div><small>drop · step 1</small><div class="kin" data-kin="drop" data-step="1" style="--d:500ms">Letters drop and bounce.</div></div>
+      <div><small>decode · step 2</small><div class="kin" data-kin="decode" data-step="2">Decoded, one glyph at a time.</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="frame deck-modern" data-act="2" data-steps="3" style="--lit:var(--violet)" data-cams='[[0,0,1],[0,0,1],[0,0,1],[0,0,1]]'>
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">.rack · rack-focus spotlight</p>
+    <h2 class="h split" style="--d:250ms">Everything softens <span class="lit">except what you discuss.</span></h2>
+    <div class="mg-row rack">
+      <div class="mg-card" data-hl="1" style="--c:var(--blue)"><h3>Identity</h3><p>One service principal per agent and per tool.</p></div>
+      <div class="mg-card" data-hl="2" style="--c:var(--teal)"><h3>Policy</h3><p>Guardrails read from one declared profile.</p></div>
+      <div class="mg-card" data-hl="3" style="--c:var(--amber)"><h3>Evidence</h3><p>Every call traced and replayable.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="frame deck-modern" data-act="2" data-steps="2" style="--lit:var(--blue)" data-cams='[[0,0,1],[0,0,1],[0,0,1]]'>
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">data-odo · path.trail</p>
+    <h2 class="h split" style="--d:250ms">Numbers that <span class="lit">roll in,</span> lines that travel.</h2>
+    <div class="mg-row">
+      <div><div class="mg-num" data-odo="12840" data-sep="," data-step="1" style="--c:var(--blue)">0</div><div class="mg-lbl">requests / day</div></div>
+      <div><div class="mg-num" data-odo="99.95" data-dec="2" data-suf="%" data-step="1" style="--c:var(--teal);--d:350ms">0</div><div class="mg-lbl">availability</div></div>
+      <div><div class="mg-num" data-odo="42" data-pre="€" data-suf="k" data-step="1" style="--c:var(--violet);--d:700ms">0</div><div class="mg-lbl">saved per month</div></div>
+    </div>
+    <svg viewBox="0 0 1400 160" width="1400" height="160" style="margin-top:30px" aria-hidden="true">
+      <path class="trail" data-step="2" data-dur="2400" data-keep d="M30,120 C330,20 560,150 840,70 S1200,30 1370,90" style="--trail-c:var(--amber)"/>
+    </svg>
+  </div>
+</section>
+
+<!-- Act III · transitions (each frame names how the camera arrives; the last two share an element) -->
+<section class="frame deck-modern" data-act="3" data-steps="0" data-transition="whip" data-cams='[[0,0,1]]' style="--lit:var(--teal)">
+  <div class="in"><p class="kick fx" style="--d:120ms">data-transition="whip"</p><h2 class="mg-big kin" data-kin="chars">Whip-pan.</h2><p class="lede fx" style="--d:900ms">A fast sweep with streaks and a banked camera.</p></div>
+</section>
+<section class="frame deck-modern" data-act="3" data-steps="0" data-transition="zoom" data-cams='[[0,0,1]]' style="--lit:var(--violet)">
+  <div class="in"><p class="kick fx" style="--d:120ms">data-transition="zoom"</p><h2 class="mg-big kin" data-kin="settle">Cross-zoom.</h2><p class="lede fx" style="--d:900ms">The camera punches through and lands on the next frame.</p></div>
+</section>
+<section class="frame deck-modern" data-act="3" data-steps="0" data-transition="wipe" data-cams='[[0,0,1]]' style="--lit:var(--amber)">
+  <div class="in"><p class="kick fx" style="--d:120ms">data-transition="wipe"</p><h2 class="mg-big kin" data-kin="drop">Wipe.</h2><p class="lede fx" style="--d:900ms">A curtain crosses the screen; the camera cuts behind it.</p></div>
+</section>
+<section class="frame deck-modern" data-act="3" data-steps="0" data-transition="iris" data-cams='[[0,0,1]]' style="--lit:var(--blue)">
+  <div class="in"><p class="kick fx" style="--d:120ms">data-transition="iris"</p><h2 class="mg-big kin" data-kin="wave">Iris.</h2><p class="lede fx" style="--d:900ms">The stage closes to a point and opens on the next frame.</p></div>
+</section>
+<section class="frame deck-modern" data-act="3" data-steps="0" data-cams='[[0,0,1]]' style="--lit:var(--teal)">
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">data-match · match-cut (this frame)</p>
+    <h2 class="h split" style="--d:250ms">The same element, <span class="lit">carried across.</span></h2>
+    <div class="mg-badge" data-match="badge" style="left:96px;top:380px;width:150px;height:150px;font-size:64px">M</div>
+    <p class="lede fx" style="--d:900ms;margin-top:420px">Click once more: the badge keeps its place on screen while the world moves around it.</p>
+  </div>
+</section>
+<section class="frame deck-modern" data-act="3" data-steps="0" data-cams='[[0,0,1]]' style="--lit:var(--teal)">
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">data-match · match-cut (next frame)</p>
+    <h2 class="h split" style="--d:250ms">It lands <span class="lit">somewhere new.</span></h2>
+    <div class="mg-badge" data-match="badge" style="left:1140px;top:560px;width:300px;height:300px;font-size:128px">M</div>
+    <p class="lede fx" style="--d:900ms">Matching names, in two consecutive frames, are all it takes.</p>
+  </div>
+</section>
+
+<!-- Act IV · atmosphere -->
+<section class="frame deck-modern" data-act="4" data-steps="0" data-cams='[[0,0,1]]' style="--lit:var(--violet)">
+  <div class="in">
+    <p class="kick fx" style="--d:120ms">config "motion" · palette ambient caps</p>
+    <h2 class="h split" style="--d:250ms">Atmosphere that <span class="lit">knows its place.</span></h2>
+    <div class="mg-row">
+      <div class="mg-card" style="--c:var(--blue)"><h3>Level 1</h3><p>Light leaks, plus vignette and grain scaled by the Motion style. Every design.</p></div>
+      <div class="mg-card" style="--c:var(--teal)"><h3>Level 2</h3><p>Adds slow bokeh. Allowed by Base and EPAM Official under dramatic.</p></div>
+      <div class="mg-card" style="--c:var(--violet)"><h3>Level 3</h3><p>Adds drifting dust and an aurora over title and act cards.</p></div>
+    </div>
+    <p class="take fx" style="--d:1100ms;position:absolute;left:96px;bottom:92px"><b>Brand-strict designs</b> cap themselves at level 1.</p>
+  </div>
+</section>
+
+<!-- Epilogue -->
+<section class="frame deck-modern" data-act="5" data-steps="1" data-cams='[[0,0,1],"world"]' style="--lit:var(--teal)">
+  <div class="in">
+    <h2 class="h split" style="margin-top:250px;font-size:96px">That is the <span class="lit">whole toolbox.</span></h2>
+    <p class="lede fx" style="--d:900ms">Next click pulls the camera back over the world.</p>
+  </div>
+</section>
+
+</div></div></div></body></html>

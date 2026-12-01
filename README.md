@@ -33,6 +33,14 @@ python3 scripts/lint_deck.py assets/sources/example.html   # browser-free prefli
 python3 scripts/test_build.py
 ```
 
+Cinematic motion (camera moves, kinetic type, masked reveals, transitions, atmosphere) is opt-in per deck via `"motion": "cinematic"` in the config. Open `presentation/webPresentation/deck/assets/motion-gallery.html` to see every effect, and read `MOTION.md` for the syntax:
+
+```bash
+python3 scripts/build_motion_gallery.py          # rebuild the gallery
+node scripts/shoot.js deck.html shots --film 4:2  # filmstrip of one move or transition
+node scripts/test_motion.js                       # numeric motion tests (needs playwright-core)
+```
+
 Screenshot checks use contact sheets to keep review cheap:
 `node scripts/shoot.js deck.html shots/deck --static --sheet`
 (needs `playwright-core`; see SKILL.md step 4).

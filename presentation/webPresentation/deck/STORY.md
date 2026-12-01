@@ -32,7 +32,7 @@ Act names are "The" plus one noun. Two to five acts between Prologue and Epilogu
 - **Takeaway**: the line the frame lands on after its last step, 8–16 words, with one or two words lit. It is what the audience repeats afterwards.
 - **Kicker** (optional): a small mono line above the headline naming the context ("direction of travel").
 
-Story devices that work:
+Story devices that work (motion is a device too: calm for explanation, a move or transition for a turn, one signature effect for the climax):
 - **Tension before answer**: let the problem frames land fully before the answer appears.
 - **Show it working, then show it stopping**: Run 01 passes, Run 02 is blocked (the gate archetype).
 - **Repetition**: a phrase reused across frames ("There is only one path to production." → "…to the agent.").
@@ -50,13 +50,14 @@ Ask only what the brief doesn't answer. Each question offers 2–4 concrete opti
 - What proves it: an architecture, a pipeline, a demo moment, a number?
 - What is the vision for the Epilogue?
 - Facts, numbers, products or names that must appear, and anything to keep out?
-- Transition style: glide (zoom out only between acts) or swoop (zoom out on every frame change)?
+- Motion style: restrained (as the original), cinematic (slow drift, banked travel, light atmosphere) or dramatic (stronger moves, cross-zoom on acts, full atmosphere)? Default cinematic.
+- Transition style: glide (zoom out only between acts) or swoop (zoom out on every frame change)? A bolder default (whip, zoom, wipe, iris) is possible; see MOTION.md.
 
 ## Storyboard format
 
 ```
 # <Deck title> — storyboard
-Audience: … · Goal: … · Length: … min · Presenters: … · Transition: glide
+Audience: … · Goal: … · Length: … min · Presenters: … · Transition: glide · Motion: cinematic
 
 ## Prologue
 01 · title · "The small line above" / **Title** · sub: "One-line promise"
@@ -66,10 +67,11 @@ Audience: … · Goal: … · Length: … min · Presenters: … · Transition: 
    lede: Each is accountable for something different — …
    steps: 1) three callouts: business, architects, engineers  2) the overlaps  3) "software succeeds" core
    takeaway: Satisfy only two of the three and a project doesn't half-succeed. **It stops.**
+   motion: orbit-right on step 1; masked wipe-l on the core; transition: whip (a turn in the story)
    ⚑ invented: the four bullets under each group
 
 ## Epilogue — Lights out
 13 · factory · The AI [Dark Factory.]  → finale: "The gate does not care who wrote it. …"
 ```
 
-`[brackets]` mark the lit phrase; `**bold**` marks lit words in a takeaway; ⚑ lists every specific the user hasn't confirmed.
+`motion:` names only what departs from the style's defaults (a move, a reveal, a transition); leave it out when the default is right. `[brackets]` mark the lit phrase; `**bold**` marks lit words in a takeaway; ⚑ lists every specific the user hasn't confirmed.

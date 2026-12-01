@@ -1,8 +1,11 @@
 // node shoot.js <deck.html|http-url> <outdir> [--theme dark|light|both]
 //               [--palette id|all] [--only 3:0,3:2] [--static] [--modes]
-//               [--sheet] [--per-sheet 6]
+//               [--sheet] [--per-sheet 6] [--film 4:2 [--film-frames 8] [--film-ms 3000]]
 // --sheet also writes contact sheets (sheet-<theme>-NN.png, 3 columns, flagged tiles outlined red)
 // so a whole deck can be reviewed in a handful of images instead of one image per step.
+// --film F:S films the move or transition that arrives at frame F step S (1-based frame) as one filmstrip
+// (film-<theme>-F-S.png) plus its camera path (film-<theme>-F-S.json). The camera is sampled on a fake clock,
+// so it is exact; CSS entrances and overlays are scrubbed to the same instant.
 const fs=require('fs'),path=require('path');
 const {pathToFileURL}=require('url'),{createRequire}=require('module');
 const args=process.argv.slice(2);
@@ -10,9 +13,10 @@ const flag=(k,d)=>{const i=args.indexOf(k);return i<0?d:args.splice(i,2)[1]};
 const bool=k=>{const i=args.indexOf(k);if(i<0)return false;args.splice(i,1);return true};
 const theme=flag('--theme','both'),palette=flag('--palette',null),only=flag('--only',''),staticMode=bool('--static'),modes=bool('--modes');
 const sheet=bool('--sheet'),perSheet=Math.max(1,parseInt(flag('--per-sheet','6'),10)||6);
+const film=flag('--film',null),filmN=Math.max(2,parseInt(flag('--film-frames','8'),10)||8),filmMs=Math.max(200,parseInt(flag('--film-ms','3000'),10)||3000);
 const [deck,outdir]=args;
 if(!deck||!outdir||!['dark','light','both'].includes(theme)){
-  console.error('usage: node shoot.js <deck.html|http-url> <outdir> [--theme dark|light|both] [--only 3:0,3:2] [--static] [--modes] [--sheet] [--per-sheet 6]');process.exit(1);
+  console.error('usage: node shoot.js <deck.html|http-url> <outdir> [--theme dark|light|both] [--only 3:0,3:2] [--static] [--modes] [--sheet] [--per-sheet 6] [--film F:S]');process.exit(1);
 }
 let chromium;
 for(const req of [createRequire(path.join(process.cwd(),'deck-check.js')),require]){
@@ -24,10 +28,10 @@ fs.mkdirSync(outdir,{recursive:true});
 const base=/^https?:\/\//.test(deck)?new URL(deck):pathToFileURL(path.resolve(deck));
 const url=(t,mode,pal)=>{const u=new URL(base);u.hash='';['print','presenter','embed'].forEach(k=>u.searchParams.delete(k));u.searchParams.set('theme',t);if(pal)u.searchParams.set('palette',pal);if(staticMode)u.searchParams.set('static','1');if(mode)u.searchParams.set(mode,'');return u.href};
 async function launch(){for(const channel of ['msedge','chrome',undefined]){try{return await chromium.launch(channel?{channel}:{})}catch{}}throw new Error('No Chrome, Edge or installed Chromium found.')}
-async function contactSheets(browser,tiles,prefix){
-  const cols=3,tileW=640,files=[];
-  for(let i=0;i<tiles.length;i+=perSheet){
-    const group=tiles.slice(i,i+perSheet),page=await browser.newPage({viewport:{width:cols*tileW+(cols+1)*8,height:600}});
+async function contactSheets(browser,tiles,prefix,opt={}){
+  const cols=opt.cols||3,tileW=opt.tileW||640,per=opt.per||perSheet,files=[];
+  for(let i=0;i<tiles.length;i+=per){
+    const group=tiles.slice(i,i+per),page=await browser.newPage({viewport:{width:cols*tileW+(cols+1)*8,height:600}});
     const cells=group.map(t=>`<figure style="margin:0;outline:${t.flag?'4px solid #e11':'1px solid #8886'};position:relative"><img src="data:image/png;base64,${t.buf.toString('base64')}" style="display:block;width:${tileW}px">`
       +`<figcaption style="position:absolute;left:0;top:0;background:#000c;color:#fff;font:600 15px system-ui;padding:2px 8px">${t.label}${t.flag?' ⚠':''}</figcaption></figure>`).join('');
     await page.setContent(`<body style="margin:0;padding:8px;background:#777"><div style="display:grid;grid-template-columns:repeat(${cols},${tileW}px);gap:8px">${cells}</div></body>`);
@@ -36,9 +40,37 @@ async function contactSheets(browser,tiles,prefix){
   }
   return files;
 }
+async function filmstrip(browser,report){
+  const [tf,ts]=film.split(':').map(Number),f=tf-1,t=theme==='both'?'dark':theme,pal=palette&&palette!=='all'?palette:null;
+  const u=new URL(url(t,null,pal));u.searchParams.delete('static');
+  const p=await browser.newPage({viewport:{width:1600,height:900}});
+  p.on('pageerror',e=>report.errors.push(`[film] ${e.message}`));
+  await p.clock.install({time:0});await p.goto(u.href);await p.waitForFunction(()=>!!(window.deck||window.__deck));await p.evaluate(()=>document.fonts.ready);
+  const steps=await p.evaluate(()=>(window.deck||window.__deck).steps);
+  if(!Number.isInteger(f)||!Number.isInteger(ts)||f<0||f>=steps.length||ts<0||ts>steps[f])throw new Error(`Invalid --film ${film}`);
+  let pf=f,ps=ts-1;if(ps<0){pf=f-1;if(pf<0)throw new Error('--film needs a move to film: frame 1 step 0 has no previous position');ps=steps[pf]}
+  await p.clock.runFor(1500);
+  await p.evaluate(([a,b])=>(window.deck||window.__deck).go(a,b),[pf,ps]);await p.clock.runFor(6000);
+  await p.clock.pauseAt(await p.evaluate(()=>Date.now())+10);
+  await p.evaluate(()=>{(window.deck||window.__deck).next();window.__film=document.getAnimations().filter(a=>a.effect&&a.effect.getComputedTiming().iterations!==Infinity);window.__film.forEach(a=>a.pause())});
+  const tiles=[],samples=[];let now=0;
+  for(let i=0;i<filmN;i++){
+    const at=Math.round(i*filmMs/(filmN-1));await p.clock.runFor(at-now);now=at;
+    await p.evaluate(ms=>{window.__film.forEach(a=>{try{a.currentTime=ms}catch(e){}})},at);
+    const c=await p.evaluate(()=>(window.deck||window.__deck).cam());samples.push({t:at,x:+c.x.toFixed(1),y:+c.y.toFixed(1),s:+c.s.toFixed(4),r:+(c.r||0).toFixed(3)});
+    tiles.push({buf:await p.screenshot(),label:`${at}ms · s ${c.s.toFixed(2)} · r ${(c.r||0).toFixed(1)}°`,flag:false});
+  }
+  const base=path.join(outdir,`film-${pal?pal+'-':''}${t}-${tf}-${ts}`);
+  const files=await contactSheets(browser,tiles,base,{cols:4,tileW:480,per:filmN});
+  fs.writeFileSync(base+'.json',JSON.stringify({deck,from:[pf+1,ps],to:[tf,ts],ms:filmMs,theme:t,palette:pal,samples},null,2)+'\n');
+  const peakS=Math.max(...samples.map(q=>q.s)),peakR=Math.max(...samples.map(q=>Math.abs(q.r)));
+  console.log(`film: ${files[0]}\npath: ${base}.json (frame ${pf+1}:${ps} to ${tf}:${ts}; peak scale ${peakS}, peak roll ${peakR}°)`);
+  await p.close();
+}
 (async()=>{
   const browser=await launch(),report={deck,static:staticMode,captures:[],sheets:[],errors:[],warnings:[],modes:[]};
   try{
+    if(film){await filmstrip(browser,report);return}
     let palettes=[palette];
     if(palette){const probe=await browser.newPage();await probe.goto(url('dark'));await probe.waitForFunction(()=>!!(window.deck||window.__deck));
       const ids=await probe.evaluate(()=>(window.deck||window.__deck).palettes||['base']);await probe.close();
@@ -64,7 +96,7 @@ async function contactSheets(browser,tiles,prefix){
           const st=document.querySelector('#stage').getBoundingClientRect(),k=st.width/1600,out=[];
           const visible=e=>{for(let a=e;a&&a!==document.body;a=a.parentElement){const c=getComputedStyle(a);if(c.display==='none'||c.visibility==='hidden'||+c.opacity===0)return false}return true};
           document.querySelectorAll('.frame.is-active .in :is(h1,h2,h3,p,li,b,span,text)').forEach(e=>{
-            if(!visible(e)||!e.textContent.trim())return;const range=document.createRange();range.selectNodeContents(e);
+            if(e.closest('.od,.cd-sr')||!visible(e)||!e.textContent.trim())return;const range=document.createRange();range.selectNodeContents(e);
             const r=e instanceof SVGElement?e.getBoundingClientRect():range.getBoundingClientRect();if(!r.width)return;
             const x=(r.left-st.left)/k,y=(r.top-st.top)/k,w=r.width/k,h=r.height/k;
             if(x<20||y<16||x+w>1580||y+h>884)out.push(`${e.textContent.trim().slice(0,55)} at ${Math.round(x)},${Math.round(y)} ${Math.round(w)}×${Math.round(h)}`);

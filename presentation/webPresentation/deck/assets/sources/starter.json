@@ -6,5 +6,6 @@
     "text": "The closing line. Second sentence — <b>the lit callback.</b>",
     "credits": "Presenter Name · Role, EPAM"
   },
-  "palette": "base"
+  "palette": "base",
+  "motion": "cinematic"
 }

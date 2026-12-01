@@ -89,7 +89,7 @@ html.reduce .cd-fx,html.static .cd-fx,html.print .cd-fx{display:none}
 
 /* ── ambient atmosphere ──────────────────────────────────────────
    Sits above the frames (which paint their own panel) and below the vignette; built only for motion styles that ask for it, capped by the palette (level 1 solid designs, 3 heritage and gradient).
-   Level 1: light leaks · 2: + bokeh · 3: + dust and aurora. Vignette and grain scale with the style on every level.
+   Level 1: light leaks · 2: + bokeh · 3: + dust and an aurora over title and act cards. Vignette and grain scale with the style on every level.
    Colours are palette roles; layers pause while the camera flies and disappear in overview, finale, print and reduced motion. */
 .cd-amb{position:absolute;inset:0;z-index:29;pointer-events:none;overflow:hidden;--a1:var(--primary,var(--teal));--a2:var(--secondary,var(--violet));--a3:var(--tertiary,var(--blue))}
 .cd-amb i{position:absolute;display:block;will-change:transform,opacity}

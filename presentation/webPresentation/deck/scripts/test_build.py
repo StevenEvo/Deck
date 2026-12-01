@@ -66,6 +66,15 @@ class MotionValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'exactly two consecutive frames'):
             self.build(frame(inner=shared()), frame(inner=shared()), frame(inner=shared()))
 
+    def test_palette_ambient_cap_is_validated_and_embedded(self):
+        registry = load_registry(ASSETS / 'palettes.json')
+        custom = dict(registry['epam-ai'], label='Calm', ambient=0)
+        out = build(frame(), {'acts': [{'k': 'A', 't': 'B'}], 'palettes': {'calm': custom}, 'palette': 'calm'})
+        self.assertIn('"ambient": 0', out)
+        for bad in (4, -1, True, 1.5, '2'):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'ambient must be a whole number'):
+                load_registry(ASSETS / 'palettes.json', {'calm': dict(custom, ambient=bad)})
+
     def test_python_and_runtime_motion_vocabularies_agree(self):
         import build_deck
         runtime = (ASSETS / 'runtime.js').read_text(encoding='utf-8')

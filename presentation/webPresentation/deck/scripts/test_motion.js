@@ -30,6 +30,7 @@ async function open(browser,file,query=''){
   await page.goto('file://'+file+'?theme=dark'+query);
   await page.waitForFunction(()=>!!window.deck);
   await page.clock.runFor(3500);                       // finish the opening shot
+  await page.clock.pauseAt(await page.evaluate(()=>Date.now())+20);   // from here time only moves when a test says so
   return page;
 }
 async function openReal(browser,file,query=''){   // CSS transitions run on real time, so no fake clock here
@@ -160,6 +161,14 @@ async function sample(p,ms,every){const out=[];for(let t=0;t<=ms;t+=every){out.p
       return {idle,flying,rested:await play(),afterSwitch}});
     ok('ambient layers pause while the camera flies and resume at rest',res.idle==='running'&&res.flying==='paused'&&res.rested==='running',JSON.stringify(res));
     ok('switching to a restrained palette lowers the ambient level live',res.afterSwitch.lv===1&&res.afterSwitch.dust===0,JSON.stringify(res));
+
+    /* 5d · filmstrip tool: path JSON and strip image for a cross-zoom */
+    const filmDeck=trDeck({transition:'zoom'}),filmOut=path.join(tmp,'film');
+    execFileSync('node',[path.join(root,'scripts/check_deck.js'),filmDeck,filmOut,'--film','2:0','--film-frames','5','--film-ms','1800'],{stdio:'pipe',cwd:process.cwd()});
+    const filmFile=fs.readdirSync(filmOut).find(n=>/^film-dark-2-0\.json$/.test(n));
+    const filmData=filmFile&&JSON.parse(fs.readFileSync(path.join(filmOut,filmFile),'utf8'));
+    ok('filmstrip writes a strip image and the camera path',!!filmData&&fs.existsSync(path.join(filmOut,'film-dark-2-0-01.png'))&&filmData.samples.length===5&&filmData.samples[0].t===0&&filmData.samples[4].t===1800,filmFile);
+    ok('filmstrip path shows the cross-zoom surge and landing',!!filmData&&Math.max(...filmData.samples.map(q=>q.s))>2&&near(filmData.samples[4].s,1,.05),JSON.stringify(filmData&&filmData.samples.map(q=>q.s)));
 
     /* 6 · content primitives: masks, kinetic type, odometer, trails, rack focus */
     const prim=build('prim',

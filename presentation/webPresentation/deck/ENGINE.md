@@ -74,11 +74,13 @@ Everything that moves is one of these. `--d` (a CSS duration on the element) sta
 | `.ck` | Checklist row slides in. | inside an `.on` parent |
 | `[data-count]` | Number counts up when visible. Options: `data-pre`, `data-suf`, `data-dec`, `data-pad`, `data-dur`, `data-delay`, `data-ease="linear"`, `data-scramble`. | frame arrives / its step |
 
+More motion primitives (masked reveals, kinetic type, rack focus, odometer, path trails) and the motion style are in [MOTION.md](MOTION.md).
+
 Text styles: `.kick` (mono kicker), `.h` (headline), `.lit` (accent phrase), `.lede` (+`<strong>`), `.take` (takeaway line, + `<b>`). Position a takeaway with `style="position:absolute;left:96px;bottom:92px"` when the frame's visual fills the space.
 
 ## Shots
 
-A shot is `[dx, dy, scale]` relative to the frame centre:
+A shot is `[dx, dy, scale]` relative to the frame centre (a shot may also be a named move or an object with roll, arc, easing and drift: [MOTION.md](MOTION.md)):
 
 - `[0,0,1]` frames the whole frame.
 - `[-237,100,1.42]` pushes in on a detail: dx/dy move the camera centre in frame pixels, scale ≥ 1.3 reads as a push. The HUD hides while pushed in.
@@ -89,8 +91,9 @@ Build-ups on dense diagrams (the blueprint archetype) push in on each new part, 
 
 ## Transitions
 
-`data-transition` on `#stage`, settled in the interview:
+`transition` in the deck config (or `data-transition` on `#stage`), settled in the interview, sets the default; `data-transition` on a frame overrides it for that arrival:
 - `glide`: entering a new act zooms out with the act card; moving within an act glides.
 - `swoop`: every frame change zooms out and back in, and new acts also show the act card.
+- `whip`, `zoom`, `wipe`, `iris`, and the automatic match-cut: see [MOTION.md](MOTION.md).
 
 Testing hook, URL parameters, preserved world layouts and engine changes: [ENGINE-ADVANCED.md](ENGINE-ADVANCED.md).
