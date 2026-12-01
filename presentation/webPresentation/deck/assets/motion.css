@@ -86,3 +86,42 @@ html.reduce .tdot,html.static .tdot,html.print .tdot{display:none}
 #stage.tr-iris .fx-iris{animation:cd-iris var(--tr-ms,960ms) both}
 @keyframes cd-iris{0%{opacity:1;--iris:1300px;animation-timing-function:cubic-bezier(.5,0,.2,1)}40%,60%{opacity:1;--iris:0px;animation-timing-function:cubic-bezier(.3,0,.1,1)}100%{opacity:1;--iris:1300px}}
 html.reduce .cd-fx,html.static .cd-fx,html.print .cd-fx{display:none}
+
+/* ── ambient atmosphere ──────────────────────────────────────────
+   Sits above the frames (which paint their own panel) and below the vignette; built only for motion styles that ask for it, capped by the palette (level 1 solid designs, 3 heritage and gradient).
+   Level 1: light leaks · 2: + bokeh · 3: + dust and aurora. Vignette and grain scale with the style on every level.
+   Colours are palette roles; layers pause while the camera flies and disappear in overview, finale, print and reduced motion. */
+.cd-amb{position:absolute;inset:0;z-index:29;pointer-events:none;overflow:hidden;--a1:var(--primary,var(--teal));--a2:var(--secondary,var(--violet));--a3:var(--tertiary,var(--blue))}
+.cd-amb i{position:absolute;display:block;will-change:transform,opacity}
+.amb-leak{width:980px;height:980px;border-radius:50%;opacity:.5;mix-blend-mode:screen;animation:cd-leak 46s ease-in-out infinite alternate}
+.amb-leak.l1{left:-18%;top:-34%;background:radial-gradient(closest-side,color-mix(in srgb,var(--a1) 34%,transparent),transparent)}
+.amb-leak.l2{right:-20%;bottom:-44%;background:radial-gradient(closest-side,color-mix(in srgb,var(--a2) 30%,transparent),transparent);animation-duration:58s;animation-direction:alternate-reverse}
+@keyframes cd-leak{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(120px,70px,0) scale(1.16)}}
+.amb-bokeh{mix-blend-mode:screen;left:var(--x);top:var(--y);width:var(--z);height:var(--z);margin:calc(var(--z) / -2) 0 0 calc(var(--z) / -2);border-radius:50%;opacity:.5;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--a1) 26%,transparent),color-mix(in srgb,var(--a1) 10%,transparent) 62%,transparent);
+  animation:cd-bokeh var(--t) ease-in-out var(--o) infinite alternate}
+.amb-bokeh[style*="--c:2"]{background:radial-gradient(closest-side,color-mix(in srgb,var(--a2) 26%,transparent),color-mix(in srgb,var(--a2) 10%,transparent) 62%,transparent)}
+.amb-bokeh[style*="--c:3"]{background:radial-gradient(closest-side,color-mix(in srgb,var(--a3) 26%,transparent),color-mix(in srgb,var(--a3) 10%,transparent) 62%,transparent)}
+@keyframes cd-bokeh{from{transform:translate3d(-40px,24px,0) scale(.9);opacity:.25}to{transform:translate3d(46px,-30px,0) scale(1.12);opacity:.6}}
+.amb-dust{mix-blend-mode:screen;left:var(--x);bottom:-12px;width:var(--s);height:var(--s);border-radius:50%;background:var(--txt);opacity:var(--a);animation:cd-dust var(--t) linear var(--o) infinite}
+@keyframes cd-dust{from{transform:translate3d(0,0,0);opacity:0}12%{opacity:var(--a)}88%{opacity:var(--a)}to{transform:translate3d(var(--d),-940px,0);opacity:0}}
+.amb-aurora{left:50%;top:50%;width:1500px;height:620px;margin:-310px 0 0 -750px;border-radius:50%;filter:blur(70px);opacity:0;transition:opacity 1.6s var(--e-io)}
+.amb-aurora.a1{background:conic-gradient(from 90deg at 50% 50%,transparent,color-mix(in srgb,var(--a1) 46%,transparent),transparent 40%,color-mix(in srgb,var(--a3) 38%,transparent),transparent 78%);animation:cd-aurora 38s linear infinite}
+.amb-aurora.a2{background:conic-gradient(from 270deg at 50% 50%,transparent,color-mix(in srgb,var(--a2) 40%,transparent),transparent 46%,color-mix(in srgb,var(--a1) 30%,transparent),transparent 82%);animation:cd-aurora 52s linear infinite reverse}
+@keyframes cd-aurora{to{transform:rotate(360deg)}}
+#stage.on-title .amb-aurora,#stage.act .amb-aurora{opacity:.42;mix-blend-mode:screen}
+/* light mode: softer, no additive blending */
+html.light .amb-leak{mix-blend-mode:normal;opacity:.4}
+html.light .amb-bokeh,html.light .amb-dust,html.light .amb-aurora{mix-blend-mode:normal}
+html.light .amb-bokeh{opacity:.35}
+html.light .amb-dust{background:var(--txt2)}
+html.light #stage.on-title .amb-aurora,html.light #stage.act .amb-aurora{opacity:.28}
+/* busy or off: pause while flying, hide in overview and finale */
+#stage.flying .cd-amb *{animation-play-state:paused!important}
+#stage.overview .cd-amb,#stage.lightsout .cd-amb{display:none}
+html.reduce .cd-amb,html.static .cd-amb,html.print .cd-amb{display:none}
+/* vignette and grain levels (--vig / --grain are set by the motion style; 1 = unchanged) */
+html:not([data-ambient="0"]) .cd-vignette{box-shadow:inset 0 0 300px 30px color-mix(in srgb,var(--void) calc((var(--vig,1) - 1) * 62%),transparent)}
+html.light:not([data-ambient="0"]) .cd-vignette{box-shadow:inset 0 0 300px 30px color-mix(in srgb,var(--txt) calc((var(--vig,1) - 1) * 26%),transparent)}
+html:not([data-ambient="0"]) .cd-grain{opacity:calc(.05 * var(--grain,1))}
+html.light:not([data-ambient="0"]) .cd-grain{opacity:calc(.03 * var(--grain,1))}

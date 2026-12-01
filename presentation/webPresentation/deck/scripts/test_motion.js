@@ -140,6 +140,27 @@ async function sample(p,ms,every){const out=[];for(let t=0;t<=ms;t+=every){out.p
     res=await run(trDeck({transition:'wipe'}),'&static=1',async pg=>{await pg.evaluate(()=>window.deck.go(1,0));return {c:await cam(pg),k:await pg.evaluate(()=>document.querySelector('#stage').className)}});
     ok('static capture applies the shot immediately without overlays',res.c.x>1000&&!/tr-/.test(res.k),JSON.stringify(res));
 
+    /* 5c · ambient atmosphere: style x palette caps, layers per level, pausing, off-switches */
+    const ambDeck=(motion,palette)=>build('amb',frame(0,0,[[0,0,1]])+frame(1,0,[[0,0,1]]),{motion,palette});
+    const ambient=async(motion,palette,query='')=>run(ambDeck(motion,palette),query,pg=>pg.evaluate(()=>({lv:window.deck.motion.ambient(),cap:window.deck.motion.cap(),
+      leaks:document.querySelectorAll('.cd-amb .amb-leak').length,bokeh:document.querySelectorAll('.cd-amb .amb-bokeh').length,dust:document.querySelectorAll('.cd-amb .amb-dust').length,
+      aurora:document.querySelectorAll('.cd-amb .amb-aurora').length,attr:document.documentElement.dataset.ambient})));
+    let a=await ambient(undefined,'base');ok('no motion style builds no ambient layer',a.lv===0&&a.leaks===0&&a.attr==='0',JSON.stringify(a));
+    a=await ambient('restrained','base');ok('restrained style builds no ambient layer',a.lv===0&&a.leaks===0,JSON.stringify(a));
+    a=await ambient('cinematic','base');ok('cinematic on base: light leaks only',a.lv===1&&a.leaks===2&&a.bokeh===0&&a.dust===0,JSON.stringify(a));
+    a=await ambient('dramatic','base');ok('dramatic on base: leaks, bokeh, dust and aurora',a.lv===3&&a.bokeh===7&&a.dust===26&&a.aurora===2,JSON.stringify(a));
+    a=await ambient('dramatic','epam-official');ok('dramatic on EPAM Official keeps full ambient',a.lv===3&&a.cap===3,JSON.stringify(a));
+    for(const pal of ['epam-ai','ah','ah-one-ai']){a=await ambient('dramatic',pal);ok(`palette ${pal} caps dramatic ambient at level 1`,a.cap===1&&a.lv===1&&a.bokeh===0&&a.dust===0,JSON.stringify(a))}
+    a=await ambient('dramatic','base','&static=1');ok('static capture builds no ambient layer',a.lv===0&&a.leaks===0,JSON.stringify(a));
+    a=await ambient('dramatic','base','&motion=0');ok('reduced motion builds no ambient layer',a.lv===0&&a.leaks===0,JSON.stringify(a));
+    res=await run(ambDeck('dramatic','base'),'',async pg=>{
+      const play=()=>pg.evaluate(()=>getComputedStyle(document.querySelector('.amb-leak')).animationPlayState);
+      const idle=await play();await pg.evaluate(()=>window.deck.go(1,0));await pg.clock.runFor(300);const flying=await play();await pg.clock.runFor(4500);
+      await pg.evaluate(()=>window.deck.setPalette('ah'));const afterSwitch=await pg.evaluate(()=>({lv:window.deck.motion.ambient(),dust:document.querySelectorAll('.amb-dust').length}));
+      return {idle,flying,rested:await play(),afterSwitch}});
+    ok('ambient layers pause while the camera flies and resume at rest',res.idle==='running'&&res.flying==='paused'&&res.rested==='running',JSON.stringify(res));
+    ok('switching to a restrained palette lowers the ambient level live',res.afterSwitch.lv===1&&res.afterSwitch.dust===0,JSON.stringify(res));
+
     /* 6 · content primitives: masks, kinetic type, odometer, trails, rack focus */
     const prim=build('prim',
       frame(0,0,[[0,0,1]])+

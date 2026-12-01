@@ -704,6 +704,20 @@ function matchCut(prev,tgt,k,st){
   apply({x:bx-(ax-cam.x)*s0/s2,y:by-(ay-cam.y)*s0/s2,s:s2,r:cam.r||0});
   const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));return fly(to,1300,true)}
 
+/* ════ ambient atmosphere: light leaks, bokeh, particles, aurora (level = min(motion style, palette cap)) ════ */
+function ambientLevel(){return STATIC||REDUCE||PREVIEW||MODE!=='show'?0:Math.min((STYLE&&STYLE.ambient)||0,ambientCap())}
+function ambience(){
+  if(!stage)return;const lv=ambientLevel(),old=$('.cd-amb',stage);if(old)old.remove();
+  H.dataset.ambient=lv;
+  H.style.setProperty('--vig',lv&&STYLE?STYLE.vig:1);H.style.setProperty('--grain',lv&&STYLE?STYLE.grain:1);
+  if(!lv)return;
+  const r=rng(20260501),px=(a,b)=>(a+r()*(b-a)).toFixed(1);let h='<i class="amb-leak l1"></i><i class="amb-leak l2"></i>';
+  if(lv>=2)for(let i=0;i<7;i++)h+=`<i class="amb-bokeh" style="--x:${px(4,96)}%;--y:${px(6,94)}%;--z:${px(70,190)}px;--t:${px(30,60)}s;--o:${px(-30,0)}s;--c:${1+i%3}"></i>`;
+  if(lv>=3){for(let i=0;i<26;i++)h+=`<i class="amb-dust" style="--x:${px(0,100)}%;--s:${px(2,5)}px;--t:${px(18,42)}s;--o:${px(-42,0)}s;--d:${px(-70,70)}px;--a:${px(.25,.7)}"></i>`;
+    h+='<i class="amb-aurora a1"></i><i class="amb-aurora a2"></i>'}
+  stage.insertAdjacentHTML('afterbegin',`<div class="cd-amb" aria-hidden="true" data-level="${lv}">${h}</div>`)}
+document.addEventListener('deckpalettechange',()=>ambience());
+
 /* ════ steps, counters, typed text, media ════ */
 function setSteps(k,st){
   const f=F[k],el=f.el;el.setAttribute('data-at',st);
@@ -819,7 +833,7 @@ function go(ni,nst,opt={}){
   if(overview)setOverview(false,true);
   const fwd=ni>cur||(ni===cur&&nst>step),change=ni!==cur||opt.force;
   cur=ni;step=nst;const last=F[cur].cams[step]==='world';
-  stage.classList.toggle('lightsout',last);
+  stage.classList.toggle('lightsout',last);stage.classList.toggle('on-title',target.el.matches('.a-title,:has(> .in .p-title)'));
   stage.classList.toggle('qa-cut',instant);
   let arrive=0;
   if(change){const tgt=F[cur].el;
@@ -1139,7 +1153,7 @@ function boot(){
   if(MODE==='print'){printMode();return}
   stage=$('#stage');world=$('#world');stage.classList.toggle('show-acts-on-zoom',WORLD.showActsOnZoom===true);
   layout();buildWorld();buildChrome();colors.refresh();
-  PAR=F.map(f=>[f,$$('[data-depth]',f.el).map(e=>[e,+e.dataset.depth||0])]).filter(([f,l])=>l.length);PARN=PAR.length;
+  PAR=F.map(f=>[f,$$('[data-depth]',f.el).map(e=>[e,+e.dataset.depth||0])]).filter(([f,l])=>l.length);PARN=PAR.length;ambience();
   mini=$('.cd-minimap rect.v');whereEl=$('.cd-hud .where');segs=$$('.cd-hud .acts>div');card=$('.cd-actcard');live=$('#cd-live');
   F.forEach(f=>{f.el.setAttribute('role','group');f.el.setAttribute('aria-roledescription','slide');
     f.el.setAttribute('aria-label',f.backup?`Q&A ${frameNumber(f)}: ${f.title}`:`${frameNumber(f)} of ${MAIN.length}: ${f.title}`)});
@@ -1148,13 +1162,13 @@ function boot(){
     frames:F.map(f=>({title:f.title,id:f.el.id,backup:f.backup,act:f.act,steps:f.steps,minutes:f.minutes,x:f.x,y:f.y})),notes:()=>F.map(f=>f.notes),
     setPalette:colors.set,palette:colors.get,palettes:colors.ids,cyclePalette:colors.cycle,
     overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.5.0',upstreamVersion:'1.2',
-    motion:{style:()=>CFG.motion||null,transitions:[...TRANSITIONS],eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:()=>Math.min((STYLE&&STYLE.ambient)||0,ambientCap())}};
+    motion:{style:()=>CFG.motion||null,transitions:[...TRANSITIONS],eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:ambientLevel,cap:ambientCap}};
   window.__deck=window.deck;
   const h=parseHash();
   if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}
   /* opening shot: pulled back in the dark, push in to the title */
   cur=0;step=0;apply({x:F[0].x+FW/2,y:F[0].y+FH/2,s:REDUCE?1:.62});
-  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');setSteps(0,0);hud();counters(900);typed(900);decode(900);trails(900);
+  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');stage.classList.toggle('on-title',F[0].el.matches('.a-title,:has(> .in .p-title)'));setSteps(0,0);hud();counters(900);typed(900);decode(900);trails(900);
   shield();
   if(!REDUCE)introT=setTimeout(()=>{
     if(PREVIEW&&(cur!==0||step!==0))return;
