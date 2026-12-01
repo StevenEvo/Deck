@@ -61,3 +61,28 @@ html.reduce .kin .c,html.static .kin .c,html.print .kin .c{opacity:1!important;a
 html.reduce [data-odo] .od i,html.static [data-odo] .od i,html.print [data-odo] .od i{transform:translateY(calc(var(--v) * -1em))!important;transition:none!important}
 html.reduce .rack>*,html.static .rack>*,html.print .rack>*{transition:none}
 html.reduce .tdot,html.static .tdot,html.print .tdot{display:none}
+
+/* ── frame transitions: overlay layer (whip streaks, zoom flash, wipe curtain, iris) ── */
+.cd-fx{position:absolute;inset:0;z-index:32;pointer-events:none;overflow:hidden}
+.cd-fx i{position:absolute;opacity:0}
+@property --iris{syntax:'<length>';inherits:false;initial-value:1300px}
+/* whip-pan: motion streaks while the camera banks and sweeps */
+.fx-streak{inset:-4%;background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--txt) 26%,transparent) 0 1.5px,transparent 1.5px 17px);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent);mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent)}
+#stage.tr-whip .fx-streak{animation:cd-streak var(--tr-ms,900ms) var(--e-io) both}
+@keyframes cd-streak{0%{opacity:0;transform:translateX(calc(var(--dir,1) * 6%)) scaleX(1.2)}35%{opacity:.7}65%{opacity:.7}100%{opacity:0;transform:translateX(calc(var(--dir,1) * -10%)) scaleX(1.6)}}
+/* cross-zoom: a soft flash blooms from the centre as the camera punches through */
+.fx-flash{inset:0;background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--txt) 60%,transparent),transparent 64%)}
+#stage.tr-zoom .fx-flash{animation:cd-flash var(--tr-ms,1700ms) var(--e-io) both}
+@keyframes cd-flash{0%{opacity:0;transform:scale(.5)}46%{opacity:.85;transform:scale(1.1)}100%{opacity:0;transform:scale(1.8)}}
+/* wipe: a curtain in the stage colour crosses the screen; the camera cuts while it is full */
+.fx-wipe{inset:-2px;background:var(--void);border-inline:2px solid color-mix(in srgb,var(--accent) 55%,transparent)}
+#stage.tr-wipe .fx-wipe{animation:cd-wipe var(--tr-ms,960ms) both}
+@keyframes cd-wipe{0%{opacity:1;transform:translateX(calc(var(--dir,1) * -102%));animation-timing-function:cubic-bezier(.5,0,.2,1)}
+  40%,60%{opacity:1;transform:translateX(0);animation-timing-function:cubic-bezier(.3,0,.1,1)}100%{opacity:1;transform:translateX(calc(var(--dir,1) * 102%))}}
+/* iris: the stage closes to a point and opens on the next frame */
+.fx-iris{inset:0;background:var(--void);--iris:1300px;
+  -webkit-mask-image:radial-gradient(circle at 50% 50%,transparent var(--iris),#000 calc(var(--iris) + 2px));mask-image:radial-gradient(circle at 50% 50%,transparent var(--iris),#000 calc(var(--iris) + 2px))}
+#stage.tr-iris .fx-iris{animation:cd-iris var(--tr-ms,960ms) both}
+@keyframes cd-iris{0%{opacity:1;--iris:1300px;animation-timing-function:cubic-bezier(.5,0,.2,1)}40%,60%{opacity:1;--iris:0px;animation-timing-function:cubic-bezier(.3,0,.1,1)}100%{opacity:1;--iris:1300px}}
+html.reduce .cd-fx,html.static .cd-fx,html.print .cd-fx{display:none}

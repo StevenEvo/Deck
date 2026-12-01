@@ -17,7 +17,28 @@ from pathlib import Path
 import re
 import sys
 
+import json
+
 from build_deck import SourceInfo, validate_cameras
+
+BOLD_TRANSITIONS = {"whip", "zoom", "wipe", "iris"}
+BOLD_MOVES = {"dutch-left", "dutch-right", "orbit-left", "orbit-right", "snap"}
+
+
+def is_bold(attrs: dict) -> bool:
+    """A frame that arrives with a loud transition or a tilted/banked move."""
+    if attrs.get("data-transition") in BOLD_TRANSITIONS:
+        return True
+    try:
+        cams = json.loads(attrs.get("data-cams", "[]"))
+    except ValueError:
+        return False
+    for shot in cams.values() if isinstance(cams, dict) else cams if isinstance(cams, list) else [cams]:
+        if isinstance(shot, str) and shot in BOLD_MOVES:
+            return True
+        if isinstance(shot, dict) and (shot.get("move") in BOLD_MOVES or abs(shot.get("roll", 0)) >= 3 or abs(shot.get("arc", 0)) >= 1):
+            return True
+    return False
 
 FLAG = "⚑"  # the storyboard's unconfirmed-specific marker
 PLACEHOLDERS = (
@@ -39,6 +60,7 @@ def lint(source: str, max_steps: int = 6) -> tuple[list[str], list[str]]:
     if not sections:
         return ["no <section class=\"frame\"> found"], []
     flagged = 0
+    streak = 0
     for number, (attrs, block) in enumerate(zip(info.frames, sections), 1):
         if "data-backup" in attrs:
             continue
@@ -61,6 +83,12 @@ def lint(source: str, max_steps: int = 6) -> tuple[list[str], list[str]]:
         left = [marker for marker in PLACEHOLDERS if marker in body]
         if left:
             warnings.append(f"{where}: placeholder text left in: " + ", ".join(f'"{m}"' for m in left))
+        kinetic = len(re.findall(r'class="[^"]*\bkin\b', block))
+        if kinetic > 2:
+            warnings.append(f"{where}: {kinetic} kinetic-type elements; use it for one headline so it stays special")
+        streak = streak + 1 if is_bold(attrs) else 0
+        if streak == 3:
+            warnings.append(f"{where}: third frame in a row with a bold move or transition; let a calm frame breathe between them")
         flagged += block.count(FLAG)
     if flagged:
         warnings.append(f"{flagged} unconfirmed {FLAG} marker(s) remain; resolve or report them at hand-over")

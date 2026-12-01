@@ -469,7 +469,8 @@ function model(){
     const focus={};$$('[data-focus]',el).forEach(e=>{const h=e.closest('[data-step]');focus[h?+h.dataset.step:0]=e});
     const hd=$('h1,h2,.h,.mega,.bigquote',el),title=el.dataset.title||(hd?hd.textContent.replace(/\s+/g,' ').trim().slice(0,70):'Slide '+(i+1));
     const fx=el.dataset.x!=null&&el.dataset.y!=null;
-    return {el,i,act:+el.dataset.act||0,steps,cams,focus,hls,notes,title,minutes:+el.dataset.minutes||0,fixed:fx,x:fx?+el.dataset.x:0,y:fx?+el.dataset.y:0,
+    const match={};$$('[data-match]',el).forEach(e=>{if(!(e.dataset.match in match))match[e.dataset.match]=e});
+    return {el,i,act:+el.dataset.act||0,steps,cams,focus,hls,match,notes,title,minutes:+el.dataset.minutes||0,fixed:fx,x:fx?+el.dataset.x:0,y:fx?+el.dataset.y:0,
       backup:el.hasAttribute('data-backup')};
   });
 }
@@ -535,7 +536,7 @@ function buildChrome(){
     MAIN.map(f=>`<rect class="f" x="${f.x}" y="${f.y}" width="${FW}" height="${FH}" rx="${M.radius==null?r*6:M.radius}" stroke-width="${M.frameStroke||+(r*1.6).toFixed(0)}"/>`).join('')+`<rect class="v" stroke-width="${M.viewStroke||+(r*2.4).toFixed(0)}"/></svg>`;
   stage.insertAdjacentHTML('beforeend',`<div class="cd-vignette"></div><div class="cd-grain"></div><div class="cd-finale-shade"></div>
 <div class="cd-finale">${Fn.kicker?`<div class="k">${esc(Fn.kicker)}</div>`:''}${Fn.text?`<p>${Fn.text}</p>`:''}${Fn.credits?`<div class="cr">${Fn.credits}</div>`:''}</div>
-<div class="cd-letterbox"></div><div class="cd-actcard" aria-hidden="true"><div class="k"></div><div class="t"></div></div>
+<div class="cd-fx" aria-hidden="true"><i class="fx-wipe"></i><i class="fx-iris"></i><i class="fx-streak"></i><i class="fx-flash"></i></div><div class="cd-letterbox"></div><div class="cd-actcard" aria-hidden="true"><div class="k"></div><div class="t"></div></div>
 <div class="cd-hud" aria-hidden="true"><div class="brand">${brand}</div><div class="where"></div><div class="acts">${acts}</div>${mm}</div>`);
   D.body.insertAdjacentHTML('beforeend',`<div class="cd-nav" role="toolbar" aria-label="Presentation controls">
 <button type="button" data-a="prev" aria-label="Previous (←)">&#8249;</button><button type="button" data-a="next" aria-label="Next (→)">&#8250;</button>
@@ -643,7 +644,7 @@ function fly(to,dur,noDip){
     ldip=to.surge?Math.log(to.surge):travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0,
     fn=to.ease||ease,arc=to.arc||0,bulge=arc*(dist<1?90:Math.min(520,Math.max(120,dist*.22))),
     nx=dist<1?0:-dy/dist,ny=dist<1?-1:dx/dist,
-    bank=(arc?-arc*2.2:0)+(STYLE&&STYLE.bank&&travel?STYLE.bank*Math.sign(dx||1)*Math.min(1,dist/2400):0)+(to.bank||0);
+    bank=(arc?-arc*2.2:0)+(STYLE&&STYLE.bank&&travel?STYLE.bank*Math.sign(dx||1)*Math.min(1,dist/2400):0)+(to.whip?7*Math.sign(dx||1):0)+(to.bank||0);
   stage.classList.add('flying');stage.classList.remove('rest');const t0=performance.now();
   const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=fn(t),w=Math.sin(Math.PI*t);
     apply({x:from.x+dx*e+nx*bulge*w,y:from.y+dy*e+ny*bulge*w,s:Math.exp(lf+(lt-lf)*e+ldip*w),r:from.r+(tr-from.r)*e+bank*w});
@@ -651,8 +652,9 @@ function fly(to,dur,noDip){
   raf=requestAnimationFrame(tick);return dur;
 }
 function settle(){stage.classList.remove('flying');if(!stage.classList.contains('lightsout')&&!stage.classList.contains('overview'))stage.classList.add('rest')}
-function shot(k,st,dur,noDip){
-  clearTimeout(camT);const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));
+function shot(k,st,dur,noDip,opts){
+  clearTimeout(camT);const to=camFor(k,st);
+  if(opts){if(!to.ease&&opts.ease)to.ease=opts.ease;if(opts.surge)to.surge=opts.surge;if(opts.whip)to.whip=true}stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));
   const d=fly(to,dur,noDip);
   if(to.hold&&!STATIC)camT=setTimeout(()=>{fly(to.hold,1500);camT=setTimeout(()=>stage.classList.toggle('zoom',to.hold.s>1.02),1100)},d+to.hold.ms);
   return d;
@@ -670,6 +672,37 @@ function cutShot(k,st,position){
   apply({x:target.x,y:target.y,s:target.s,r:target.r||0});
   settle();
 }
+
+/* ════ frame transitions: glide, swoop, whip, zoom, wipe, iris, match-cut (see MOTION.md) ════ */
+const TRANSITIONS=new Set(['glide','swoop','whip','zoom','wipe','iris']);
+let fxT=0,trT=0;
+function transitionFor(prev,tgt,actChange){
+  if(STATIC||REDUCE||!prev)return null;
+  if(matchNames(prev,tgt).length)return 'match';
+  const own=tgt.el.dataset.transition;if(TRANSITIONS.has(own))return own;
+  if(actChange&&STYLE&&STYLE.act)return STYLE.act;
+  return TRANSITIONS.has(CFG.transition)?CFG.transition:'glide';
+}
+const matchNames=(a,b)=>a.backup||b.backup||Math.abs(a.i-b.i)!==1?[]:Object.keys(a.match).filter(n=>n in b.match);
+function fx(kind,dir,ms){
+  stage.style.setProperty('--tr-ms',ms+'ms');stage.style.setProperty('--dir',dir);
+  stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris');void stage.offsetWidth;stage.classList.add('tr-'+kind);
+  clearTimeout(fxT);fxT=setTimeout(()=>stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris'),ms+80)}
+function jump(k,st){
+  cancelAnimationFrame(raf);stopDrift();const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));apply({x:to.x,y:to.y,s:to.s,r:to.r||0});settle();startDrift(to,to.drift)}
+function framePos(e,root){
+  let x=0,y=0,n=e;while(n&&n!==root){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent}
+  if(n===root)return {x,y,w:e.offsetWidth,h:e.offsetHeight};
+  const fr=root.getBoundingClientRect(),r=e.getBoundingClientRect(),k=fr.width/FW||1;
+  return {x:(r.left-fr.left)/k,y:(r.top-fr.top)/k,w:r.width/k,h:r.height/k}}
+/* match-cut: land B's shared element exactly where A's was on screen, then glide to B's own shot */
+function matchCut(prev,tgt,k,st){
+  const name=matchNames(prev,tgt)[0],a=framePos(prev.match[name],prev.el),b=framePos(tgt.match[name],tgt.el);
+  const ax=prev.x+a.x+a.w/2,ay=prev.y+a.y+a.h/2,bx=tgt.x+b.x+b.w/2,by=tgt.y+b.y+b.h/2;
+  const s0=cam.s,s2=clamp(s0*Math.sqrt(a.w*a.h)/Math.max(1,Math.sqrt(b.w*b.h)),.45,2.4);
+  cancelAnimationFrame(raf);stopDrift();clearTimeout(camT);
+  apply({x:bx-(ax-cam.x)*s0/s2,y:by-(ay-cam.y)*s0/s2,s:s2,r:cam.r||0});
+  const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));return fly(to,1300,true)}
 
 /* ════ steps, counters, typed text, media ════ */
 function setSteps(k,st){
@@ -797,9 +830,17 @@ function go(ni,nst,opt={}){
       cutShot(cur,step,opt.camera);
     }else{
       const actChange=fwd&&previous.act!==target.act&&!opt.quiet;
-      if(actChange)showAct(target.act);
-      dur=CFG.transition==='swoop'?shot(cur,step,actChange?3100:0):shot(cur,step,actChange?3100:1400,!actChange);
-      arrive=STATIC?0:Math.round(dur*(actChange?.72:.6));
+      const kind=transitionFor(previous,target,actChange)||(CFG.transition==='swoop'?'swoop':'glide');
+      clearTimeout(trT);
+      const cover=kind==='wipe'||kind==='iris';
+      if(actChange&&!cover)showAct(target.act);
+      const dir=Math.sign(target.x-previous.x)||1;
+      if(kind==='match'){dur=matchCut(previous,target,cur,step)}
+      else if(kind==='whip'){dur=shot(cur,step,actChange?2400:900,true,{ease:EASES.expoio,whip:true});fx('whip',dir,dur)}
+      else if(kind==='zoom'){dur=shot(cur,step,actChange?3100:1700,true,{surge:2.6});fx('zoom',dir,dur)}
+      else if(cover){dur=960;fx(kind,dir,dur);trT=setTimeout(()=>{jump(cur,step);if(actChange)showAct(target.act)},380)}
+      else dur=kind==='swoop'?shot(cur,step,actChange?3100:0):shot(cur,step,actChange?3100:1400,!actChange);
+      arrive=STATIC?0:Math.round(dur*(actChange?.72:kind==='match'?.3:.6));
     }
     stage.style.setProperty('--arrive',arrive+'ms');void tgt.offsetWidth;tgt.classList.add('is-active');
     clearTimeout(arrT);arrT=setTimeout(()=>stage.style.setProperty('--arrive','0ms'),dur+60);
@@ -1107,7 +1148,7 @@ function boot(){
     frames:F.map(f=>({title:f.title,id:f.el.id,backup:f.backup,act:f.act,steps:f.steps,minutes:f.minutes,x:f.x,y:f.y})),notes:()=>F.map(f=>f.notes),
     setPalette:colors.set,palette:colors.get,palettes:colors.ids,cyclePalette:colors.cycle,
     overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.5.0',upstreamVersion:'1.2',
-    motion:{style:()=>CFG.motion||null,eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:()=>Math.min((STYLE&&STYLE.ambient)||0,ambientCap())}};
+    motion:{style:()=>CFG.motion||null,transitions:[...TRANSITIONS],eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:()=>Math.min((STYLE&&STYLE.ambient)||0,ambientCap())}};
   window.__deck=window.deck;
   const h=parseHash();
   if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}

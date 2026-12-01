@@ -116,6 +116,30 @@ async function sample(p,ms,every){const out=[];for(let t=0;t<=ms;t+=every){out.p
     ok('parallax settles to zero at rest',Math.abs(rest)<1,String(rest));
     await p.close();
 
+    /* 5b · transitions: whip, cross-zoom, wipe, match-cut, style defaults, static fallback */
+    const A=(extra='',inner='')=>frame(0,0,[[0,0,1]],extra,inner),B=(extra='',inner='')=>frame(0,0,[[0,0,1]],extra,inner);
+    const trDeck=(config,second='',actSecond=0)=>build('tr'+Math.random().toString(36).slice(2,6),A()+frame(actSecond,0,[[0,0,1]],second),config);
+    async function run(file,query,fn){const pg=await open(browser,file,query);try{return await fn(pg)}finally{await pg.close()}}
+    const peak=async(pg,ms)=>{let s=0,r=0,cls=false;for(let t=0;t<=ms;t+=50){const c=await cam(pg);s=Math.max(s,c.s);r=Math.max(r,Math.abs(c.r||0));cls=cls||await pg.evaluate(()=>/tr-/.test(document.querySelector('#stage').className));await pg.clock.runFor(50)}return {s,r,cls}};
+    let res=await run(trDeck({transition:'whip'}),'',async pg=>{await pg.evaluate(()=>window.deck.go(1,0));const k=await peak(pg,1000);await pg.clock.runFor(1500);return {...k,end:await cam(pg)}});
+    ok('whip banks the camera and shows streaks',res.r>3&&res.cls&&Math.abs(res.end.r||0)<.05&&near(res.end.s,1,.02),JSON.stringify(res));
+    res=await run(trDeck({transition:'zoom'}),'',async pg=>{await pg.evaluate(()=>window.deck.go(1,0));const k=await peak(pg,1900);await pg.clock.runFor(1500);return {...k,end:await cam(pg)}});
+    ok('cross-zoom surges in before landing',res.s>2&&near(res.end.s,1,.02),JSON.stringify(res));
+    res=await run(trDeck({transition:'wipe'}),'',async pg=>{const a=await cam(pg);await pg.evaluate(()=>window.deck.go(1,0));await pg.clock.runFor(150);const early=await cam(pg);await pg.clock.runFor(900);return {a,early,end:await cam(pg)}});
+    ok('wipe cuts the camera only once the curtain is full',near(res.early.x,res.a.x,1)&&Math.abs(res.end.x-res.a.x)>1000&&near(res.end.s,1,.02),JSON.stringify(res));
+    res=await run(trDeck({transition:'glide'},'data-transition="whip"'),'',async pg=>{await pg.evaluate(()=>window.deck.go(1,0));return peak(pg,900)});
+    ok('data-transition overrides the deck default',res.cls&&res.r>3,JSON.stringify(res));
+    res=await run(trDeck({transition:'glide',motion:'dramatic'},'',1),'',async pg=>{await pg.evaluate(()=>window.deck.next());await pg.clock.runFor(100);return pg.evaluate(()=>document.querySelector('#stage').className)});
+    ok('dramatic style uses a cross-zoom on act changes',/tr-zoom/.test(res),res);
+    const matchDeck=build('match',
+      frame(0,0,[[0,0,1]],'','<div id="ma" data-match="logo" style="position:absolute;left:200px;top:300px;width:200px;height:100px;background:#888">A</div>')+
+      frame(0,0,[[0,0,1]],'','<div id="mb" data-match="logo" style="position:absolute;left:900px;top:120px;width:300px;height:150px;background:#888">B</div>'));
+    res=await run(matchDeck,'',async pg=>{const mid=sel=>pg.evaluate(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,r.width]},sel);
+      const before=await mid('#ma');await pg.evaluate(()=>window.deck.go(1,0));const after=await mid('#mb');await pg.clock.runFor(2500);return {before,after,end:await cam(pg)}});
+    ok('match-cut lands the shared element where it was, same size',near(res.before[0],res.after[0],3)&&near(res.before[1],res.after[1],3)&&near(res.before[2],res.after[2],res.before[2]*.05)&&near(res.end.s,1,.02),JSON.stringify(res));
+    res=await run(trDeck({transition:'wipe'}),'&static=1',async pg=>{await pg.evaluate(()=>window.deck.go(1,0));return {c:await cam(pg),k:await pg.evaluate(()=>document.querySelector('#stage').className)}});
+    ok('static capture applies the shot immediately without overlays',res.c.x>1000&&!/tr-/.test(res.k),JSON.stringify(res));
+
     /* 6 · content primitives: masks, kinetic type, odometer, trails, rack focus */
     const prim=build('prim',
       frame(0,0,[[0,0,1]])+

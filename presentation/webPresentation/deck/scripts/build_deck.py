@@ -157,6 +157,7 @@ class SourceInfo(HTMLParser):
         self.frames = []
         self.ids = []
         self.backup_links = []
+        self.matches = {}
         self.feed(source)
 
     def handle_starttag(self, tag, attrs):
@@ -170,6 +171,16 @@ class SourceInfo(HTMLParser):
         if tag in ("button", "a") and "data-goto" in attrs:
             self.backup_links.append(attrs["data-goto"])
         classes = attrs.get("class", "").split()
+        if "data-depth" in attrs:
+            _number(_float(attrs["data-depth"], "data-depth"), "data-depth", -1, 1)
+        if "data-match" in attrs and self.frames:
+            self.matches.setdefault(attrs["data-match"], []).append(len(self.frames) - 1)
+        if "mk" in classes and attrs.get("data-mask", "wipe-l") not in MASKS:
+            raise ValueError(f"data-mask must be one of {', '.join(MASKS)}")
+        if "kin" in classes and attrs.get("data-kin", "chars") not in KINETIC:
+            raise ValueError(f"data-kin must be one of {', '.join(KINETIC)}")
+        if "data-odo" in attrs:
+            _float(attrs["data-odo"], "data-odo")
         if tag == "svg" and "cd-timeline" in classes:
             validate_roadmap(attrs)
         if tag == "svg" and "cd-waterfall" in classes:
@@ -180,6 +191,13 @@ class SourceInfo(HTMLParser):
             values = [float(part["v"]) for part in parts]
             if not math.isfinite(total) or total <= 0 or any(not math.isfinite(v) or v < 0 for v in values) or sum(values) > total + 1e-9:
                 raise ValueError("Waffle values must be finite, nonnegative, and sum to at most data-total")
+
+
+def _float(value, name):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a number, got {value!r}") from None
 
 
 def read_config(source: str, info: SourceInfo, override: dict | None = None) -> dict:
@@ -288,8 +306,75 @@ def expand_icons(source: str) -> str:
     return ICON_REF.sub(data_uri, source)
 
 
+TRANSITIONS = ("glide", "swoop", "whip", "zoom", "wipe", "iris")
+MOTION_STYLES = ("restrained", "cinematic", "dramatic")
+EASE_NAMES = ("linear", "in", "out", "inout", "soft", "expo", "expoio", "back", "snap")
+MOVE_PRESETS = ("push", "settle", "orbit-left", "orbit-right", "dutch-left", "dutch-right",
+                "drift", "drift-left", "snap")
+MASKS = ("wipe-l", "wipe-r", "wipe-up", "wipe-down", "curtain", "diag", "iris")
+KINETIC = ("chars", "wave", "drop", "settle", "decode")
+SHOT_KEYS = {"move", "x", "y", "dx", "dy", "s", "roll", "ease", "dur", "arc", "drift", "hold"}
+SHOT_RANGES = {"s": (0.2, 8), "roll": (-15, 15), "arc": (-2, 2), "dur": (100, 10000)}
+
+
+def _number(value, where, low=None, high=None):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{where} must be a finite number")
+    if low is not None and not low <= value <= high:
+        raise ValueError(f"{where} must be between {low} and {high}")
+
+
+def validate_shot(shot, where: str) -> None:
+    """Validate one data-cams entry in its object or preset-name form (arrays and "world" are legacy)."""
+    if isinstance(shot, str):
+        if shot != "world" and shot not in MOVE_PRESETS:
+            raise ValueError(f"{where}: unknown move {shot!r}; choose {', '.join(MOVE_PRESETS)}")
+        return
+    if not isinstance(shot, dict):
+        return
+    unknown = sorted(set(shot) - SHOT_KEYS)
+    if unknown:
+        raise ValueError(f"{where}: unknown shot key(s) {', '.join(unknown)}; allowed: {', '.join(sorted(SHOT_KEYS))}")
+    if "move" in shot and shot["move"] not in MOVE_PRESETS:
+        raise ValueError(f"{where}: unknown move {shot['move']!r}; choose {', '.join(MOVE_PRESETS)}")
+    for key in ("x", "y", "dx", "dy"):
+        if key in shot:
+            _number(shot[key], f"{where}: {key}")
+    for key, (low, high) in SHOT_RANGES.items():
+        if key in shot:
+            _number(shot[key], f"{where}: {key}", low, high)
+    ease = shot.get("ease")
+    if ease is not None and ease not in EASE_NAMES:
+        if not (isinstance(ease, list) and len(ease) == 4):
+            raise ValueError(f"{where}: ease must be one of {', '.join(EASE_NAMES)} or four cubic-bezier numbers")
+        for n in ease:
+            _number(n, f"{where}: ease")
+        if not (0 <= ease[0] <= 1 and 0 <= ease[2] <= 1):
+            raise ValueError(f"{where}: cubic-bezier x values must be between 0 and 1")
+    drift = shot.get("drift")
+    if isinstance(drift, dict):
+        for key, value in drift.items():
+            if key not in ("x", "y", "s", "r", "ms"):
+                raise ValueError(f"{where}: unknown drift key {key!r}")
+            _number(value, f"{where}: drift {key}")
+    elif drift is not None and not isinstance(drift, bool):
+        raise ValueError(f"{where}: drift must be true, false or an object")
+    hold = shot.get("hold")
+    if hold is not None:
+        if not isinstance(hold, dict) or set(hold) - {"ms", "x", "y", "s", "roll"}:
+            raise ValueError(f"{where}: hold takes ms, x, y, s and roll")
+        for key, value in hold.items():
+            _number(value, f"{where}: hold {key}")
+
+
 def validate_cameras(frame: dict, number: int) -> None:
     """Reject a frame whose data-cams cannot match its data-steps (ENGINE.md, frame contract)."""
+    if "data-cams" in frame:
+        shots = json.loads(frame["data-cams"])
+        for shot in (shots.values() if isinstance(shots, dict) else shots if isinstance(shots, list) else [shots]):
+            validate_shot(shot, f"Frame {number}")
+    if frame.get("data-transition", "glide") not in TRANSITIONS:
+        raise ValueError(f"Frame {number}: data-transition must be one of {', '.join(TRANSITIONS)}")
     if "data-steps" not in frame or "data-cams" not in frame:
         return
     try:
@@ -308,6 +393,16 @@ def validate_cameras(frame: dict, number: int) -> None:
             raise ValueError(f"Frame {number}: data-cams keys {bad} are outside steps 0-{steps}")
 
 
+def validate_matches(info) -> None:
+    """Every data-match name must appear in exactly two consecutive main frames."""
+    for name, frames in info.matches.items():
+        if len(frames) != 2 or frames[1] - frames[0] != 1:
+            where = ", ".join(str(n + 1) for n in frames)
+            raise ValueError(f"data-match {name!r} must appear in exactly two consecutive frames (found in frame {where})")
+        if any("data-backup" in info.frames[n] for n in frames):
+            raise ValueError(f"data-match {name!r} cannot be used in a Q&A backup frame")
+
+
 def build(source: str, override: dict | None = None, *, comparison_designs=None) -> str:
     source = expand_icons(source)
     info = SourceInfo(source)
@@ -322,18 +417,20 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
         raise ValueError('Unknown palette; choose ' + ', '.join(palettes))
     if 'mode' in config and config['mode'] not in ('dark', 'light'):
         raise ValueError('mode must be dark or light')
-    if config["transition"] not in ["glide", "swoop"]:
-        raise ValueError("transition must be glide or swoop")
+    if config["transition"] not in TRANSITIONS:
+        raise ValueError("transition must be one of " + ", ".join(TRANSITIONS))
+    if "motion" in config and config["motion"] not in MOTION_STYLES:
+        raise ValueError("motion must be one of " + ", ".join(MOTION_STYLES))
     if not config["acts"]:
         raise ValueError("Define acts in deck-config or #stage[data-acts]")
     validate_backups(info, config)
+    validate_matches(info)
     validate_world(config, len(info.frames))
     for number, frame in enumerate(info.frames, 1):
         act = int(frame.get("data-act", 0))
         if not 0 <= act < len(config["acts"]):
             raise ValueError(f"Frame act {act} is not defined")
-        if "data-cams" in frame:
-            validate_cameras(frame, number)
+        validate_cameras(frame, number)
     # Keep source-specific CSS, but use the bundled fonts consistently.
     source_css = "\n".join(text for attrs, text in re.findall(r"<style\b([^>]*)>(.*?)</style>", source, re.S)
                            if "data-deck-style" not in attrs or re.search(r'data-deck-style=[\'\"]source[\'\"]', attrs))
