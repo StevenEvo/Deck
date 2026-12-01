@@ -32,6 +32,14 @@ async function open(browser,file,query=''){
   await page.clock.runFor(3500);                       // finish the opening shot
   return page;
 }
+async function openReal(browser,file,query=''){   // CSS transitions run on real time, so no fake clock here
+  const page=await browser.newPage({viewport:{width:1600,height:900}});
+  page.on('pageerror',e=>{failed++;console.error('FAIL pageerror',e.message)});
+  await page.goto('file://'+file+'?theme=dark'+query);
+  await page.waitForFunction(()=>!!window.deck);
+  return page;
+}
+const css=(p,sel,prop)=>p.evaluate(([s,q])=>getComputedStyle(document.querySelector(s))[q],[sel,prop]);
 const cam=p=>p.evaluate(()=>window.deck.cam());
 async function sample(p,ms,every){const out=[];for(let t=0;t<=ms;t+=every){out.push(await cam(p));await p.clock.runFor(every)}return out}
 
@@ -106,6 +114,37 @@ async function sample(p,ms,every){const out=[];for(let t=0;t<=ms;t+=every){out.p
     await p.clock.runFor(4500);
     const rest=await p.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('#near')).getPropertyValue('--px')));
     ok('parallax settles to zero at rest',Math.abs(rest)<1,String(rest));
+    await p.close();
+
+    /* 6 · content primitives: masks, kinetic type, odometer, trails, rack focus */
+    const prim=build('prim',
+      frame(0,0,[[0,0,1]])+
+      frame(1,1,[[0,0,1],[0,0,1]],'',
+        `<h2 class="h kin" id="kin" data-kin="chars">Hello world</h2>
+         <h3 class="kin" id="dec" data-kin="decode">Decode me</h3>
+         <div class="mk" id="mk" data-mask="wipe-l" style="width:300px;height:80px">masked</div>
+         <b id="odo" data-odo="1284" data-sep="," data-pre="$">0</b>
+         <svg width="500" height="60" viewBox="0 0 500 60"><path id="trail" class="trail" d="M10 30 H490" data-dur="1200" data-keep/></svg>
+         <div class="rack"><p id="r1" data-hl="1">One</p><p id="r2">Two</p><p id="r3">Three</p></div>`));
+    p=await openReal(browser,prim);
+    ok('kinetic type splits characters and keeps an accessible copy',await p.evaluate(()=>{const e=document.querySelector('#kin');return e.querySelectorAll('.c').length===10&&e.querySelector('.cd-sr').textContent==='Hello world'&&e.querySelector('.c').getAttribute('aria-hidden')==='true'}));
+    ok('odometer builds one strip per digit with an aria-label',await p.evaluate(()=>{const e=document.querySelector('#odo');return e.getAttribute('aria-label')==='$1,284'&&e.querySelectorAll('.od').length===4}));
+    ok('masked reveal starts hidden',(await css(p,'#mk','clipPath')).includes('100%'),await css(p,'#mk','clipPath'));
+    await p.evaluate(()=>window.deck.go(1,0));await p.waitForTimeout(4200);
+    ok('masked reveal opens on arrival',['inset(0px)','inset(0px 0px 0px 0px)'].includes(await css(p,'#mk','clipPath')),await css(p,'#mk','clipPath'));
+    ok('kinetic characters are visible after arrival',await p.evaluate(()=>Array.from(document.querySelectorAll('#kin .c')).every(c=>+getComputedStyle(c).opacity===1)));
+    ok('decode resolves to the original text',await p.evaluate(()=>Array.from(document.querySelectorAll('#dec .c')).map(c=>c.textContent).join('')==='Decodeme'));
+    const odo=await p.evaluate(()=>{const strips=Array.from(document.querySelectorAll('#odo .od i'));const fs=parseFloat(getComputedStyle(document.querySelector('#odo')).fontSize);
+      return strips.map(i=>Math.round(new DOMMatrix(getComputedStyle(i).transform).m42/-fs))});
+    ok('odometer rolls each digit to 10 + value',JSON.stringify(odo)==='[11,12,18,14]',JSON.stringify(odo));
+    ok('path trail finishes drawn',await p.evaluate(()=>{const t=document.querySelector('#trail');return parseFloat(t.style.strokeDashoffset)<1&&!!t.nextElementSibling&&t.nextElementSibling.classList.contains('tdot')}));
+    await p.evaluate(()=>window.deck.go(1,1));await p.waitForTimeout(1400);
+    const rack=await p.evaluate(()=>['#r1','#r2','#r3'].map(s=>+getComputedStyle(document.querySelector(s)).opacity));
+    ok('rack focus keeps the highlighted item sharp and dims the rest',rack[0]===1&&rack[1]<.5&&rack[2]<.5,JSON.stringify(rack));
+    await p.close();
+    p=await openReal(browser,prim,'&motion=0');
+    await p.evaluate(()=>window.deck.go(1,1));await p.waitForTimeout(400);
+    ok('reduced motion shows the finished state',(await css(p,'#mk','clipPath'))==='none'&&await p.evaluate(()=>Array.from(document.querySelectorAll('#kin .c')).every(c=>+getComputedStyle(c).opacity===1)));
     await p.close();
   }finally{await browser.close();fs.rmSync(tmp,{recursive:true,force:true})}
   console.log(failed?`${failed} motion test(s) failed`:'all motion tests passed');

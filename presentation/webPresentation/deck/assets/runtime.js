@@ -702,6 +702,53 @@ function typed(arrive,instant=STATIC){
     let k=0;el.textContent='';el.classList.add('typing');const sp=+el.dataset.speed||28;
     el._typeDelay=setTimeout(()=>{clearInterval(el._iv);el._iv=setInterval(()=>{k++;el.textContent=el._full.slice(0,k);if(k>=el._full.length){clearInterval(el._iv);el.classList.remove('typing')}},sp)},(+el.dataset.delay||250)+arrive)}));
 }
+/* ════ content motion primitives (see MOTION.md): kinetic type, odometer, path trails ════ */
+function splitChars(el){
+  const text=el.textContent.replace(/\s+/g,' ').trim();let n=0;
+  const walk=node=>Array.from(node.childNodes).forEach(ch=>{
+    if(ch.nodeType===3){const fr=D.createDocumentFragment();
+      Array.from(ch.textContent).forEach(g=>{
+        if(/\s/.test(g)){fr.appendChild(D.createTextNode(' '));return}
+        const c=D.createElement('span');c.className='c';c.setAttribute('aria-hidden','true');c.style.setProperty('--i',n++);c.textContent=g;c.dataset.g=g;fr.appendChild(c)});
+      ch.replaceWith(fr)}
+    else if(ch.nodeType===1&&ch.tagName!=='BR'&&!ch.classList.contains('c'))walk(ch)});
+  walk(el);
+  el.insertAdjacentHTML('afterbegin','<span class="cd-sr">'+esc(text)+'</span>');
+}
+const GLYPHS='ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*+<>';
+function decode(arrive,instant=STATIC){
+  F.forEach((f,n)=>$$('.kin[data-kin="decode"]',f.el).forEach(el=>{
+    const cs=$$('.c',el);
+    if(!shown(el,n)||instant){cancelAnimationFrame(el._raf);el._done=shown(el,n);cs.forEach(c=>{c.textContent=c.dataset.g});return}
+    if(el._done)return;el._done=true;
+    const per=+el.dataset.speed||38,t0=performance.now()+(+(el.dataset.delay||250))+arrive;
+    const tick=t=>{let live=false;cs.forEach((c,i)=>{const p=(t-t0)/per-i;
+      if(p>=3||c.dataset.g===' ')c.textContent=c.dataset.g;else{live=true;c.style.opacity=p<0?0:1;c.textContent=GLYPHS[(Math.random()*GLYPHS.length)|0]}});
+      if(live)el._raf=requestAnimationFrame(tick);else cs.forEach(c=>{c.textContent=c.dataset.g;c.style.opacity=''})};
+    cs.forEach(c=>{c.textContent=c.dataset.g});el._raf=requestAnimationFrame(tick)}));
+}
+/* odometer: [data-odo="1284"] (+ data-pre, data-suf, data-dec, data-pad, data-sep) becomes rolling digit strips */
+function buildOdo(el){
+  const text=cfmt(el,+el.dataset.odo),strip=Array.from({length:20},(_,i)=>'<b>'+(i%10)+'</b>').join('');
+  const cells=Array.from(text);let k=cells.filter(g=>/\d/.test(g)).length;
+  el.setAttribute('aria-label',text);
+  el.innerHTML=cells.map(g=>/\d/.test(g)?`<span class="od" aria-hidden="true" style="--v:${10+ +g};--k:${--k}"><i>${strip}</i></span>`:`<span class="og" aria-hidden="true">${esc(g)}</span>`).join('');
+}
+/* path trails: svg path.trail draws itself while a glowing head travels along it */
+function trails(arrive,instant=STATIC){
+  F.forEach((f,n)=>$$('path.trail',f.el).forEach(path=>{
+    const L=path.getTotalLength?path.getTotalLength():0;if(!L)return;
+    if(!path._dot){const dot=D.createElementNS(SVGNS,'circle');dot.setAttribute('class','tdot');dot.setAttribute('r',path.dataset.head||6);
+      for(const prop of Array.from(path.style))if(prop.startsWith('--'))dot.style.setProperty(prop,path.style.getPropertyValue(prop));
+      path.after(dot);path._dot=dot;path.style.strokeDasharray=L+' '+L}
+    const dot=path._dot,place=p=>{const pt=path.getPointAtLength(L*p);dot.setAttribute('cx',pt.x);dot.setAttribute('cy',pt.y)};
+    const draw=p=>{path.style.strokeDashoffset=L*(1-p);place(p)};
+    if(!shown(path,n)||instant){cancelAnimationFrame(path._raf);path._done=shown(path,n);draw(path._done?1:0);dot.style.opacity=path._done&&instant?0:path._done?1:0;return}
+    if(path._done)return;path._done=true;dot.style.opacity=1;
+    const dur=+path.dataset.dur||1800,t0=performance.now()+(+(path.dataset.delay||200))+arrive,fn=easeOf(path.dataset.ease)||EASES.inout;
+    const tick=t=>{const p=clamp((t-t0)/dur,0,1);draw(fn(p));if(p<1)path._raf=requestAnimationFrame(tick);else if(path.dataset.keep==null)dot.style.opacity=0};
+    draw(0);path._raf=requestAnimationFrame(tick)}));
+}
 function media(){F.forEach((f,n)=>$$('video',f.el).forEach(v=>{if(!v.hasAttribute('data-autoplay'))return;v.muted=true;v.playsInline=true;
   if(shown(v,n))v.play().catch(()=>{});else v.pause()}))}
 
@@ -765,7 +812,7 @@ function go(ni,nst,opt={}){
     shot(cur,step,last?3600:0,true);
   }
   if(last)MAIN.forEach(f=>{if(f.i!==cur){f.el.classList.add('seen');setSteps(f.i,f.steps)}});
-  setSteps(cur,step);hud();counters(arrive,STATIC||instant);typed(arrive,STATIC||instant);media();
+  setSteps(cur,step);hud();counters(arrive,STATIC||instant);typed(arrive,STATIC||instant);decode(arrive,STATIC||instant);trails(arrive,STATIC||instant);media();
   try{history.replaceState(null,'','#slide='+(cur+1)+'&step='+step)}catch(e){}
   window.dispatchEvent(new CustomEvent('deckchange',{detail:{slide:cur,step,title:F[cur].title}}));
   sync();
@@ -1047,7 +1094,7 @@ function boot(){
   if(!MAIN.length){console.warn('[deck] no main .frame elements');return}
   colors.refresh();
   if(MODE==='presenter')return presenter();
-  $$('.split').forEach(splitWords);
+  $$('.split').forEach(splitWords);$$('.kin').forEach(splitChars);$$('[data-odo]').forEach(buildOdo);
   if(MODE==='print'){printMode();return}
   stage=$('#stage');world=$('#world');stage.classList.toggle('show-acts-on-zoom',WORLD.showActsOnZoom===true);
   layout();buildWorld();buildChrome();colors.refresh();
@@ -1066,7 +1113,7 @@ function boot(){
   if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}
   /* opening shot: pulled back in the dark, push in to the title */
   cur=0;step=0;apply({x:F[0].x+FW/2,y:F[0].y+FH/2,s:REDUCE?1:.62});
-  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');setSteps(0,0);hud();counters(900);typed(900);
+  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');setSteps(0,0);hud();counters(900);typed(900);decode(900);trails(900);
   shield();
   if(!REDUCE)introT=setTimeout(()=>{
     if(PREVIEW&&(cur!==0||step!==0))return;
