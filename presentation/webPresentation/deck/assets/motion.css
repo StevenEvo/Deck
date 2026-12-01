@@ -1,0 +1,7 @@
+/* Cinematic motion (2.5): parallax, content motion primitives, transitions, ambient layers.
+   Colors come from palette tokens only; every effect degrades under html.reduce / html.static / html.print. */
+
+/* ── camera: parallax layers (runtime sets --px/--py from the camera position) ── */
+[data-depth]{translate:var(--px,0) var(--py,0)}
+#stage.flying [data-depth]{will-change:translate}
+html.print [data-depth]{translate:none}

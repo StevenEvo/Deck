@@ -53,3 +53,21 @@ _Avoid_: View, zoom level, camera state
 **Archetype**:
 A proven, reusable frame design (such as the gate with a passing and a blocked run) that a frame can be built from.
 _Avoid_: Template, layout, slide type
+
+## The motion
+
+**Motion primitive**:
+An effect on one element inside a frame, such as a headline pulling into focus or a line drawing itself. It fires when the frame arrives or at a step.
+_Avoid_: Animation, effect, animation type
+
+**Move**:
+How the camera travels from one shot to the next: its pace, easing and path.
+_Avoid_: Camera animation, camera path, tween
+
+**Transition**:
+How the camera changes from one frame to another. Glide and swoop are transitions.
+_Avoid_: Frame animation, slide change
+
+**Motion style**:
+The deck-wide setting for how bold its motion is, chosen once and applied to every move, transition and motion primitive.
+_Avoid_: Animation level, intensity, preset

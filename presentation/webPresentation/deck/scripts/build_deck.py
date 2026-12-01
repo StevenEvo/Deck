@@ -347,6 +347,7 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
         ("source", source_css),
         ("heritage", (ASSETS / "heritage.css").read_text(encoding="utf-8")),
         ("compatibility", (ASSETS / "compatibility.css").read_text(encoding="utf-8")),
+        ("motion", (ASSETS / "motion.css").read_text(encoding="utf-8")),
         ("palettes", (ASSETS / "palettes.css").read_text(encoding="utf-8")),
     ]
     if any(not text.strip() for name, text in styles if name != "source"):
@@ -369,7 +370,7 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
     frames_html = "\n".join(frames)
     return f'''<!doctype html>
 <html lang="en" {palette_attrs}{mode_class}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title><meta name="generator" content="deck-heritage 2.4.0 (cinematic-deck 1.2 + HrashidSkills)">
+<title>{title}</title><meta name="generator" content="deck-heritage 2.5.0 (cinematic-deck 1.2 + HrashidSkills)">
 {css}
 </head><body><div id="viewport"><div id="stage" data-transition="{transition}"><div id="world">
 {frames_html}

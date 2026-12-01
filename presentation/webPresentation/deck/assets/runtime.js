@@ -555,9 +555,63 @@ ${BACKUPS.length?'<dt>R</dt><dd>return to the saved build after Q&A</dd>':''}
 
 /* ════ camera ════ */
 let stage,world,cam={x:FW/2,y:FH/2,s:1},raf=0,camT=0,mini=null;
-function apply(c){cam=c;world.style.transform=`translate(${(FW/2-c.x*c.s).toFixed(2)}px,${(FH/2-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`;
+function apply(c){cam=c;const r=c.r||0;
+  world.style.transform=r?`translate(${FW/2}px,${FH/2}px) rotate(${r.toFixed(3)}deg) translate(${(-c.x*c.s).toFixed(2)}px,${(-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`
+    :`translate(${(FW/2-c.x*c.s).toFixed(2)}px,${(FH/2-c.y*c.s).toFixed(2)}px) scale(${c.s.toFixed(5)})`;
+  if(PARN)parallax(c);
   if(mini){const w=FW/c.s,h=FH/c.s;mini.setAttribute('x',c.x-w/2);mini.setAttribute('y',c.y-h/2);mini.setAttribute('width',w);mini.setAttribute('height',h)}}
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+/* ════ cinematic motion: easings, moves, motion styles (see MOTION.md) ════ */
+function bezier(x1,y1,x2,y2){
+  const cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx,cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by;
+  const X=t=>((ax*t+bx)*t+cx)*t,Y=t=>((ay*t+by)*t+cy)*t;
+  return x=>{if(x<=0)return 0;if(x>=1)return 1;let lo=0,hi=1,t=x;for(let i=0;i<24;i++){const v=X(t);if(Math.abs(v-x)<1e-5)break;if(v<x)lo=t;else hi=t;t=(lo+hi)/2}return Y(t)}};
+const EASES={linear:t=>t,in:t=>t*t*t,out:t=>1-Math.pow(1-t,3),inout:ease,soft:t=>.5-Math.cos(Math.PI*t)/2,
+  expo:t=>t>=1?1:1-Math.pow(2,-10*t),expoio:t=>t<=0?0:t>=1?1:t<.5?Math.pow(2,20*t-10)/2:(2-Math.pow(2,-20*t+10))/2,
+  back:t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)},snap:bezier(.7,0,.2,1)};
+const easeOf=e=>Array.isArray(e)&&e.length===4&&e.every(Number.isFinite)?bezier(...e):EASES[e]||null;
+/* the smallest scale at which a view rolled by deg degrees stays inside one frame */
+const rollFit=deg=>{const a=Math.abs(deg)*Math.PI/180,c=Math.cos(a),n=Math.sin(a);return Math.max(c+FH/FW*n,c+FW/FH*n)};
+const MOVES={
+  push:{s:1.2,ease:'out'},settle:{s:1,ease:'out',dur:1800},
+  'orbit-left':{s:1.09,roll:-2.5,arc:-1,ease:'soft'},'orbit-right':{s:1.09,roll:2.5,arc:1,ease:'soft'},
+  'dutch-left':{s:1.12,roll:-3.5},'dutch-right':{s:1.12,roll:3.5},
+  drift:{s:1.04,drift:true},'drift-left':{s:1.04,drift:{x:-26,y:-8,s:.04,ms:16000}},snap:{s:1.12,ease:'snap',dur:900}};
+const DRIFT={x:14,y:-8,s:.03,r:0,ms:16000};
+const STYLES={restrained:{drift:0,bank:0,ambient:0,vig:1,grain:1,act:null},
+  cinematic:{drift:1,bank:1,ambient:1,vig:1.4,grain:1.2,act:null},
+  dramatic:{drift:1.8,bank:2.2,ambient:3,vig:1.8,grain:1.6,act:'zoom'}};
+const STYLE=STYLES[CFG.motion]||null;
+const PALDATA=J(($('#deck-palettes')||{}).textContent,{})||{};
+const ambientCap=()=>{const p=(PALDATA.palettes||{})[H.dataset.palette]||{};return Number.isFinite(p.ambient)?p.ambient:({heritage:3,gradient:3,solid:1})[p.treatment]??1};
+function driftSpec(v,auto){
+  if(v===false)return null;
+  if(v===true||(v==null&&auto))return Object.assign({},DRIFT,auto&&v==null?{x:DRIFT.x*auto,y:DRIFT.y*auto,s:DRIFT.s*auto}:{});
+  return v&&typeof v==='object'?Object.assign({},DRIFT,v):null}
+/* One shot entry (array, object, preset name) → a normalized move relative to its frame. */
+function parseShot(c){
+  if(typeof c==='string'&&MOVES[c])c={move:c};
+  if(Array.isArray(c))return {dx:+c[0]||0,dy:+c[1]||0,s:+c[2]||1,hold:c.length>=7?{ms:+c[3],dx:+c[4],dy:+c[5],s:+c[6]}:null};
+  if(!c||typeof c!=='object')return {dx:0,dy:0,s:1,hold:null};
+  const m=Object.assign({},MOVES[c.move]||{},c),h=m.hold;
+  return {dx:+m.x||+m.dx||0,dy:+m.y||+m.dy||0,s:+m.s||1,r:+m.roll||0,ease:m.ease,dur:+m.dur||0,arc:+m.arc||0,drift:m.drift,
+    hold:h&&typeof h==='object'?{ms:+h.ms||0,dx:+h.x||0,dy:+h.y||0,s:+h.s||1,r:+h.roll||0}:null}}
+let driftRaf=0;
+function stopDrift(){cancelAnimationFrame(driftRaf);driftRaf=0}
+function startDrift(base,spec){
+  stopDrift();if(!spec||STATIC||REDUCE||PREVIEW||overview||!spec.ms)return;
+  const t0=performance.now();
+  const tick=now=>{const p=Math.min(1,(now-t0)/spec.ms),e=EASES.soft(p);
+    apply({x:base.x+spec.x*e,y:base.y+spec.y*e,s:base.s*(1+spec.s*e),r:(base.r||0)+spec.r*e});
+    if(p<1)driftRaf=requestAnimationFrame(tick)};
+  driftRaf=requestAnimationFrame(tick)}
+/* parallax: [data-depth] shifts against the camera, so nearer layers (depth>0) travel faster */
+let PAR=[],PARN=0;
+function parallax(c){
+  for(const [f,list] of PAR){const dx=c.x-(f.x+FW/2),dy=c.y-(f.y+FH/2);
+    if(Math.abs(dx)>FW*2.2||Math.abs(dy)>FH*2.2)continue;
+    for(const [e,d] of list){e.style.setProperty('--px',(-dx*d).toFixed(1)+'px');e.style.setProperty('--py',(-dy*d).toFixed(1)+'px')}}}
 function focusCam(f,e){
   const fr=f.el.getBoundingClientRect(),r=e.getBoundingClientRect(),k=fr.width/FW||1;
   const w=r.width/k,h=r.height/k,cx=(r.left-fr.left)/k+w/2,cy=(r.top-fr.top)/k+h/2,want=parseFloat(e.dataset.focus);
@@ -570,21 +624,30 @@ function focusCam(f,e){
 function camFor(k,st){
   const f=F[k],c=f.cams[st];
   if(c==='world')return Object.assign({},WB.finale);
-  if(Array.isArray(c))return {x:f.x+FW/2+(+c[0]||0),y:f.y+FH/2+(+c[1]||0),s:+c[2]||1,hold:c.length>=7?{ms:+c[3],x:f.x+FW/2+(+c[4]),y:f.y+FH/2+(+c[5]),s:+c[6]}:null};
-  if(f.focus[st])return focusCam(f,f.focus[st]);
-  return {x:f.x+FW/2,y:f.y+FH/2,s:1};
+  if(c==null||(typeof c==='string'&&!MOVES[c])){
+    if(f.focus[st])return focusCam(f,f.focus[st]);
+    return {x:f.x+FW/2,y:f.y+FH/2,s:1}}
+  const m=parseShot(c),r=m.r||0,fx=f.x+FW/2,fy=f.y+FH/2;
+  const to={x:fx+m.dx,y:fy+m.dy,s:r?Math.max(m.s,rollFit(r)):m.s,r,ease:easeOf(m.ease),dur:m.dur,arc:m.arc,
+    hold:m.hold?{ms:m.hold.ms,x:fx+m.hold.dx,y:fy+m.hold.dy,s:m.hold.s,r:m.hold.r||0}:null};
+  to.drift=driftSpec(m.drift,STYLE&&STYLE.drift?STYLE.drift:0);
+  return to;
 }
 function fly(to,dur,noDip){
-  cancelAnimationFrame(raf);
-  const from=Object.assign({},cam),dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
-  if(STATIC||(dist<1&&Math.abs(to.s-from.s)<.001)){apply({x:to.x,y:to.y,s:to.s});settle();return 0}
-  if(REDUCE){apply({x:to.x,y:to.y,s:to.s});stage.classList.remove('cut');void stage.offsetWidth;stage.classList.add('cut');settle();return 260}
-  const travel=dist>700&&!noDip;dur=dur||(travel?2300:1150);
-  const lf=Math.log(from.s),lt=Math.log(to.s),ms=travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0,ldip=travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0;
+  cancelAnimationFrame(raf);stopDrift();
+  const from=Object.assign({},cam,{r:cam.r||0}),tr=to.r||0,dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
+  if(STATIC||(dist<1&&Math.abs(to.s-from.s)<.001&&Math.abs(tr-from.r)<.01)){apply({x:to.x,y:to.y,s:to.s,r:tr});settle();return 0}
+  if(REDUCE){apply({x:to.x,y:to.y,s:to.s,r:tr});stage.classList.remove('cut');void stage.offsetWidth;stage.classList.add('cut');settle();return 260}
+  const travel=dist>700&&!noDip;dur=to.dur||dur||(travel?2300:1150);
+  const lf=Math.log(from.s),lt=Math.log(to.s),ms=travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0,
+    ldip=to.surge?Math.log(to.surge):travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0,
+    fn=to.ease||ease,arc=to.arc||0,bulge=arc*(dist<1?90:Math.min(520,Math.max(120,dist*.22))),
+    nx=dist<1?0:-dy/dist,ny=dist<1?-1:dx/dist,
+    bank=(arc?-arc*2.2:0)+(STYLE&&STYLE.bank&&travel?STYLE.bank*Math.sign(dx||1)*Math.min(1,dist/2400):0)+(to.bank||0);
   stage.classList.add('flying');stage.classList.remove('rest');const t0=performance.now();
-  const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=ease(t);
-    apply({x:from.x+dx*e,y:from.y+dy*e,s:Math.exp(lf+(lt-lf)*e+ldip*Math.sin(Math.PI*t))});
-    if(t<1)raf=requestAnimationFrame(tick);else settle()};
+  const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=fn(t),w=Math.sin(Math.PI*t);
+    apply({x:from.x+dx*e+nx*bulge*w,y:from.y+dy*e+ny*bulge*w,s:Math.exp(lf+(lt-lf)*e+ldip*w),r:from.r+(tr-from.r)*e+bank*w});
+    if(t<1)raf=requestAnimationFrame(tick);else{settle();startDrift(to,to.drift)}};
   raf=requestAnimationFrame(tick);return dur;
 }
 function settle(){stage.classList.remove('flying');if(!stage.classList.contains('lightsout')&&!stage.classList.contains('overview'))stage.classList.add('rest')}
@@ -597,14 +660,14 @@ function shot(k,st,dur,noDip){
 const WBis=c=>c.s===WB.finale.s&&c.x===WB.finale.x;
 
 function cutShot(k,st,position){
-  cancelAnimationFrame(raf);
+  cancelAnimationFrame(raf);stopDrift();
   clearTimeout(camT);
   clearTimeout(actT);
   clearTimeout(introT);
   stage.classList.remove('act','cut');
   const target=position||camFor(k,st);
   stage.classList.toggle('zoom',target.s>1.02&&!WBis(target));
-  apply({x:target.x,y:target.y,s:target.s});
+  apply({x:target.x,y:target.y,s:target.s,r:target.r||0});
   settle();
 }
 
@@ -988,6 +1051,7 @@ function boot(){
   if(MODE==='print'){printMode();return}
   stage=$('#stage');world=$('#world');stage.classList.toggle('show-acts-on-zoom',WORLD.showActsOnZoom===true);
   layout();buildWorld();buildChrome();colors.refresh();
+  PAR=F.map(f=>[f,$$('[data-depth]',f.el).map(e=>[e,+e.dataset.depth||0])]).filter(([f,l])=>l.length);PARN=PAR.length;
   mini=$('.cd-minimap rect.v');whereEl=$('.cd-hud .where');segs=$$('.cd-hud .acts>div');card=$('.cd-actcard');live=$('#cd-live');
   F.forEach(f=>{f.el.setAttribute('role','group');f.el.setAttribute('aria-roledescription','slide');
     f.el.setAttribute('aria-label',f.backup?`Q&A ${frameNumber(f)}: ${f.title}`:`${frameNumber(f)} of ${MAIN.length}: ${f.title}`)});
@@ -995,7 +1059,8 @@ function boot(){
   window.deck={go:(s,t)=>go(s,t||0,{quiet:true}),next,prev,jump:jumpToBackup,back:returnToStory,get:()=>[cur,step],count:F.length,mainCount:MAIN.length,steps:F.map(f=>f.steps),
     frames:F.map(f=>({title:f.title,id:f.el.id,backup:f.backup,act:f.act,steps:f.steps,minutes:f.minutes,x:f.x,y:f.y})),notes:()=>F.map(f=>f.notes),
     setPalette:colors.set,palette:colors.get,palettes:colors.ids,cyclePalette:colors.cycle,
-    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.4.0',upstreamVersion:'1.2'};
+    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.5.0',upstreamVersion:'1.2',
+    motion:{style:()=>CFG.motion||null,eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:()=>Math.min((STYLE&&STYLE.ambient)||0,ambientCap())}};
   window.__deck=window.deck;
   const h=parseHash();
   if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}

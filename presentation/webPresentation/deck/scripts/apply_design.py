@@ -15,8 +15,13 @@ from palettes import load_registry
 
 MOTION_FUNCTIONS = ('model', 'layout', 'buildWorld', 'camFor', 'fly', 'shot',
                     'setSteps', 'counters', 'typed', 'go', 'setOverview')
-# The shipped pre-Q&A motion functions remain safe to restyle with the current engine.
+# Signatures (sha256 of the MOTION_FUNCTIONS blocks) of engines shipped earlier. A deck built
+# with one of them is safe to restyle: the current engine is a backward-compatible superset.
 PRE_QA_MOTION = '1093f4b403e4e3ce4645274429cb4d25f2668b8130dda174f4a4f3a333da67c4'
+LEGACY_MOTION = {
+    PRE_QA_MOTION,                                                            # before Q&A backups
+    '2edede326d30410fc6f8662cd8abadce9a2e38a181ebe9b6eab958783bb1f8e0',      # 2.4.0, before cinematic motion
+}
 
 
 def function_block(script, name):
@@ -39,7 +44,7 @@ def check_motion(source):
                  if function_block(runtimes[0], name) != function_block(current, name)]
     if different:
         signature = hashlib.sha256(json.dumps([function_block(runtimes[0], name) for name in MOTION_FUNCTIONS]).encode()).hexdigest()
-        if signature != PRE_QA_MOTION:
+        if signature not in LEGACY_MOTION:
             raise ValueError('Custom motion functions require a manual color edit: ' + ', '.join(different))
     return list(MOTION_FUNCTIONS)
 

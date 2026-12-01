@@ -1,0 +1,113 @@
+// Numeric motion tests: camera moves, easings, drift, parallax, transitions, ambient.
+//   node test_motion.js            (needs playwright-core and Chrome/Edge/Chromium, see SKILL.md step 4)
+// Builds small decks with scripts/build_deck.py, then drives them with Playwright's fake clock so
+// every sample is deterministic. Exits 1 on the first failed assertion group.
+const fs=require('fs'),os=require('os'),path=require('path');
+const {execFileSync}=require('child_process'),{createRequire}=require('module');
+let chromium;
+for(const req of [createRequire(path.join(process.cwd(),'deck-check.js')),require]){
+  for(const name of ['playwright-core','playwright']){try{chromium=req(name).chromium;break}catch{}}
+  if(chromium)break;
+}
+if(!chromium){console.error('Install playwright-core in a check directory, then run this script from there.');process.exit(2)}
+const root=path.resolve(__dirname,'..'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'deck-motion-'));
+let failed=0;
+const ok=(name,cond,detail='')=>{if(!cond){failed++;console.error(`FAIL ${name} ${detail}`)}else console.log(`ok   ${name}`)};
+const near=(a,b,eps=1e-3)=>Math.abs(a-b)<=eps;
+
+function build(name,frames,config){
+  const src=path.join(tmp,name+'.src.html'),out=path.join(tmp,name+'.html');
+  fs.writeFileSync(src,`<!doctype html><html><head><meta charset="utf-8"><title>${name}</title></head><body><div id="viewport"><div id="stage"><div id="world">${frames}</div></div></div></body></html>`);
+  const cfg=path.join(tmp,name+'.json');fs.writeFileSync(cfg,JSON.stringify(Object.assign({id:name,title:name,acts:[{k:'Prologue',t:'One'},{k:'Act I',t:'Two'}],palette:'base'},config)));
+  execFileSync('python3',[path.join(root,'scripts/build_deck.py'),src,out,'--config',cfg],{stdio:'pipe'});
+  return out;
+}
+const frame=(act,steps,cams,extra='',inner='<h2 class="h">Frame</h2>')=>`<section class="frame" data-act="${act}" data-steps="${steps}" data-cams='${JSON.stringify(cams)}' ${extra}><div class="in">${inner}</div></section>`;
+async function open(browser,file,query=''){
+  const page=await browser.newPage({viewport:{width:1600,height:900}});
+  page.on('pageerror',e=>{failed++;console.error('FAIL pageerror',e.message)});
+  await page.clock.install({time:0});
+  await page.goto('file://'+file+'?theme=dark'+query);
+  await page.waitForFunction(()=>!!window.deck);
+  await page.clock.runFor(3500);                       // finish the opening shot
+  return page;
+}
+const cam=p=>p.evaluate(()=>window.deck.cam());
+async function sample(p,ms,every){const out=[];for(let t=0;t<=ms;t+=every){out.push(await cam(p));await p.clock.runFor(every)}return out}
+
+(async()=>{
+  let browser;for(const channel of ['msedge','chrome',undefined]){try{browser=await chromium.launch(channel?{channel}:{});break}catch{}}
+  if(!browser)throw new Error('No Chrome, Edge or installed Chromium found.');
+  try{
+    /* 1 · easing and helper numerics */
+    const base=build('base',frame(0,0,[[0,0,1]])+frame(1,0,[[0,0,1]]));
+    let p=await open(browser,base);
+    const m=await p.evaluate(()=>{const d=window.deck.motion;return {linear:d.ease('linear',.5),inout:d.ease('inout',.5),out:d.ease('out',.5),
+      bez:d.ease([0,0,1,1],.37),bezEnds:[d.ease([.2,.8,.2,1],0),d.ease([.2,.8,.2,1],1)],back:d.ease('back',.5),roll5:d.rollFit(5),roll0:d.rollFit(0),
+      shot:d.parseShot({move:'orbit-right',x:40}),arr:d.parseShot([10,20,1.5]),unknown:d.parseShot('nope'),style:d.style(),eases:d.eases,moves:d.moves}});
+    ok('ease linear/inout/out',near(m.linear,.5)&&near(m.inout,.5)&&near(m.out,.875));
+    ok('cubic-bezier linear matches',near(m.bez,.37,2e-3)&&m.bezEnds[0]===0&&m.bezEnds[1]===1);
+    ok('back ease overshoots',m.back>.5);
+    ok('rollFit covers viewport corners',m.roll5>1.14&&m.roll5<1.16&&near(m.roll0,1));
+    ok('parseShot preset+override',m.shot.dx===40&&m.shot.r===2.5&&m.shot.arc===1);
+    ok('parseShot array',m.arr.dx===10&&m.arr.dy===20&&m.arr.s===1.5);
+    ok('unknown preset falls back to whole frame',m.unknown.s===1&&m.unknown.dx===0);
+    ok('no motion style by default',m.style===null);
+    await p.close();
+
+    /* 2 · roll, arc, easing, drift on one deck (restrained: no automatic extras) */
+    const deck=build('moves',
+      frame(0,0,[[0,0,1]])+
+      frame(1,4,[[0,0,1],'dutch-right',{x:0,y:0,s:1.4,ease:'linear',dur:1000},{x:-120,y:0,s:1.2,arc:1,dur:2000},[0,0,1]]),
+      {motion:'restrained'});
+    p=await open(browser,deck);
+    await p.evaluate(()=>window.deck.go(1,0));await p.clock.runFor(4000);
+    let c=await cam(p);ok('arrived at frame 2 flat',near(c.r||0,0)&&near(c.s,1,.02));
+    await p.evaluate(()=>window.deck.go(1,1));await p.clock.runFor(3000);
+    c=await cam(p);ok('dutch-right rolls the world and scales to fit',near(c.r,3.5,.05)&&c.s>=1.105);
+    await p.evaluate(()=>window.deck.go(1,2));
+    const lin=await sample(p,1000,125);
+    ok('linear ease is evenly paced',(()=>{const s0=lin[0].s,s1=lin[lin.length-1].s;if(s1-s0<.1)return false;const mid=lin[4].s;return near((mid-s0)/(s1-s0),.5,.08)})(),JSON.stringify(lin.map(x=>+x.s.toFixed(3))));
+    await p.clock.runFor(2500);c=await cam(p);ok('explicit ease/dur shot lands',near(c.s,1.4,.01)&&near(c.r||0,0,.05),JSON.stringify(c));
+    const from=await cam(p);await p.evaluate(()=>window.deck.go(1,3));
+    const arc=await sample(p,2000,100),to=arc[arc.length-1];
+    const chord=Math.hypot(arc[arc.length-1].x-from.x,arc[arc.length-1].y-from.y);
+    const dev=Math.max(...arc.map(q=>{const t=(q.x-from.x)*(to.x-from.x)+(q.y-from.y)*(to.y-from.y);const proj=t/(chord*chord||1);return Math.hypot(q.x-(from.x+proj*(to.x-from.x)),q.y-(from.y+proj*(to.y-from.y)))}));
+    ok('arc bows away from the straight line',dev>20,'deviation '+dev.toFixed(1));
+    ok('arc banks the camera mid-flight',Math.max(...arc.map(q=>Math.abs(q.r||0)))>1);
+    await p.evaluate(()=>window.deck.go(1,4));await p.clock.runFor(4000);c=await cam(p);
+    ok('return shot clears roll',near(c.r||0,0,.05)&&near(c.s,1,.02));
+    await p.close();
+
+    /* 3 · ?motion=0 / static: shots apply immediately, no drift */
+    p=await open(browser,deck,'&motion=0');
+    await p.evaluate(()=>window.deck.go(1,1));await p.clock.runFor(50);c=await cam(p);
+    ok('reduced motion jumps straight to the shot',near(c.r,3.5,.05));
+    await p.close();
+
+    /* 4 · drift: cinematic style creeps while a shot holds, restrained does not */
+    const calm=build('calm',frame(0,0,[[0,0,1]])+frame(1,0,[[0,0,1]]),{motion:'restrained'});
+    const cine=build('cine',frame(0,0,[[0,0,1]])+frame(1,0,[[0,0,1]]),{motion:'cinematic'});
+    for(const [name,file,moves] of [['restrained',calm,false],['cinematic',cine,true]]){
+      p=await open(browser,file);await p.evaluate(()=>window.deck.go(1,0));await p.clock.runFor(4500);
+      const a=await cam(p);await p.clock.runFor(6000);const b=await cam(p);
+      ok(`${name} drift ${moves?'moves':'holds still'}`,moves?(b.s>a.s+.005):near(a.s,b.s,1e-6)&&near(a.x,b.x,1e-6),JSON.stringify([a,b]));
+      await p.close();
+    }
+
+    /* 5 · parallax: nearer layers shift against the camera mid-flight and settle at rest */
+    const par=build('par',
+      frame(0,0,[[0,0,1]],'',`<h2 class="h">One</h2>`)+
+      frame(1,0,[[0,0,1]],'',`<h2 class="h">Two</h2><div id="near" data-depth="0.3">near</div><div id="far" data-depth="-0.2">far</div>`));
+    p=await open(browser,par);
+    await p.evaluate(()=>window.deck.go(1,0));await p.clock.runFor(700);
+    const mid=await p.evaluate(()=>({n:getComputedStyle(document.querySelector('#near')).getPropertyValue('--px'),f:getComputedStyle(document.querySelector('#far')).getPropertyValue('--px')}));
+    ok('parallax offsets differ by depth mid-flight',parseFloat(mid.n)!==0&&Math.sign(parseFloat(mid.n))!==Math.sign(parseFloat(mid.f)),JSON.stringify(mid));
+    await p.clock.runFor(4500);
+    const rest=await p.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('#near')).getPropertyValue('--px')));
+    ok('parallax settles to zero at rest',Math.abs(rest)<1,String(rest));
+    await p.close();
+  }finally{await browser.close();fs.rmSync(tmp,{recursive:true,force:true})}
+  console.log(failed?`${failed} motion test(s) failed`:'all motion tests passed');
+  process.exit(failed?1:0);
+})().catch(e=>{console.error(e.stack);process.exit(1)});

@@ -12,6 +12,20 @@ from compare_deck import build_comparison
 
 
 class BuildTests(unittest.TestCase):
+    def test_decks_built_with_the_previous_engine_can_still_be_restyled(self):
+        from apply_design import MOTION_FUNCTIONS, LEGACY_MOTION, function_block
+        import hashlib
+        legacy = json.loads((Path(__file__).parent / 'fixtures/legacy-motion-2.4.0.json').read_text(encoding='utf-8'))
+        self.assertEqual(hashlib.sha256(json.dumps([legacy[n] for n in MOTION_FUNCTIONS]).encode()).hexdigest() in LEGACY_MOTION, True)
+        deck = build((ASSETS / 'sources/starter.html').read_text())
+        old = deck
+        for name in MOTION_FUNCTIONS:
+            old = old.replace(function_block(old, name), legacy[name])
+        self.assertNotEqual(old, deck)
+        restyled, details = apply_design(old, 'ah')
+        self.assertTrue(details['framesByteIdentical'])
+        self.assertIn('data-palette="ah"', restyled)
+
     def test_icon_references_expand_to_the_stored_svg_and_unknown_names_fail(self):
         from build_deck import expand_icons
         svg = (ASSETS / 'icons/azure-aks.svg').read_bytes()
@@ -72,7 +86,7 @@ class BuildTests(unittest.TestCase):
             build_comparison(source, designs=['base', 'typo'])
         with self.assertRaisesRegex(ValueError, 'different designs'):
             build_comparison(source, designs=['base', 'base'])
-        modified = source.replace('dur=dur||(travel?2300:1150)', 'dur=dur||(travel?2900:1150)')
+        modified = source.replace('dur=to.dur||dur||(travel?2300:1150)', 'dur=to.dur||dur||(travel?2900:1150)')
         with self.assertRaisesRegex(ValueError, 'Custom motion'):
             build_comparison(modified)
 
@@ -140,7 +154,7 @@ class BuildTests(unittest.TestCase):
 
     def test_custom_motion_or_scripts_are_not_silently_replaced(self):
         source = build((ASSETS / 'sources/starter.html').read_text())
-        custom = source.replace('dur=dur||(travel?2300:1150)', 'dur=dur||(travel?2900:1150)')
+        custom = source.replace('dur=to.dur||dur||(travel?2300:1150)', 'dur=to.dur||dur||(travel?2900:1150)')
         self.assertNotEqual(custom, source)
         for text in [custom, source.replace('</body>', '<script>window.customStory=true;</script></body>')]:
             with tempfile.TemporaryDirectory() as temp:
