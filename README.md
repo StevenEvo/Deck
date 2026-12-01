@@ -4,7 +4,7 @@ Claude Code skills by Hassan Rashid.
 
 ## presentation/webPresentation/deck
 
-Cinematic, story-driven HTML presentations: one world, one camera, acts, and click-by-click build-ups, in a dark/light EPAM look. The skill interviews you for the story, gets a storyboard approved, builds a single offline HTML deck, and screenshot-checks every step in both themes.
+Cinematic, story-driven HTML presentations: one world, one camera, acts, and click-by-click build-ups, in switchable designs (Base, EPAM, Albert Heijn, ONE AI) with dark and light modes. The skill interviews you for the story, gets a storyboard approved, builds a single offline HTML deck, and screenshot-checks every step in both themes.
 
 **Install**
 
@@ -22,17 +22,22 @@ Start with `presentation/webPresentation/deck/SKILL.md`.
 ## Build or compare designs
 
 The skill builds self-contained offline HTML from one shared runtime. It supports
-Base, EPAM Official, EPAM AI, EPAM GitHub and Ahold Delhaize ONE AI color designs.
+Base, EPAM Official, EPAM AI, EPAM GitHub, Albert Heijn and Ahold Delhaize ONE AI designs.
 
 ```bash
 cd presentation/webPresentation/deck
 python3 scripts/apply_design.py --list-designs
 python3 scripts/apply_design.py assets/example.html example-epam.html --design epam-official
 python3 scripts/compare_deck.py assets/example.html example-comparison.html
+python3 scripts/lint_deck.py assets/sources/example.html   # browser-free preflight
 python3 scripts/test_build.py
 ```
 
+Screenshot checks use contact sheets to keep review cheap:
+`node scripts/shoot.js deck.html shots/deck --static --sheet`
+(needs `playwright-core`; see SKILL.md step 4).
+
 The public edition contains the original EPAM title masks and shared fonts.
-See [design assets](presentation/webPresentation/deck/THEME.md#design-assets)
+See [design assets](presentation/webPresentation/deck/THEME-EXTEND.md#design-assets)
 for configuring local brand resources. The same `deck` folder can be installed
 as a Codex skill.

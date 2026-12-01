@@ -12,6 +12,33 @@ from compare_deck import build_comparison
 
 
 class BuildTests(unittest.TestCase):
+    def test_builder_rejects_cameras_that_do_not_match_steps(self):
+        source = (ASSETS / 'sources/starter.html').read_text()
+        broken = source.replace('data-steps="2" data-act="1" data-cams=\'[[0, 0, 1], [0, 0, 1], [0, 0, 1]]\'',
+                                'data-steps="5" data-act="1" data-cams=\'[[0, 0, 1]]\'')
+        self.assertNotEqual(broken, source)
+        with self.assertRaisesRegex(ValueError, r'Frame 2: data-steps=5 needs 6 data-cams'):
+            build(broken)
+        # A finale frame may carry one extra trailing world shot.
+        finale = source.replace('data-steps="1" data-act="2"', 'data-steps="1" data-finale data-act="2"')
+        build(finale.replace('[[0, 0, 1], "world"]', '[[0, 0, 1], [0, 0, 1], "world"]'))
+
+    def test_every_bundled_source_and_archetype_passes_the_contract_lint(self):
+        from lint_deck import lint
+        for path in [*(ASSETS / 'sources').glob('*.html'), *(ASSETS.parent / 'archetypes').glob('*.html')]:
+            with self.subTest(path=path.name):
+                self.assertEqual(lint(path.read_text(encoding='utf-8'))[0], [])
+
+    def test_lint_flags_builds_beyond_data_steps_and_placeholders(self):
+        from lint_deck import lint
+        source = (ASSETS / 'sources/starter.html').read_text()
+        errors, warnings = lint(source.replace('data-step="2"', 'data-step="9"'))
+        self.assertTrue(any('beyond data-steps' in e for e in errors))
+        self.assertTrue(any('placeholder' in w for w in warnings))
+        _, warnings = lint('<section class="frame" data-steps="0"><h2 class="h">No stop</h2><p>\u2691 guess</p></section>')
+        self.assertTrue(any('full stop' in w for w in warnings))
+        self.assertTrue(any('unconfirmed' in w for w in warnings))
+
     def test_comparison_embeds_one_story_with_the_requested_designs(self):
         source = (ASSETS / 'sources/starter.html').read_text()
         registry = load_registry(ASSETS / 'palettes.json')

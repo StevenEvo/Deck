@@ -1,6 +1,6 @@
 # Engine
 
-How a deck works: the file anatomy, the frame contract, steps, shots and motion. The engine is the `<script>` and `<style>` in `assets/starter.html`; each deck carries its own copy, and you may change it when the story needs something new (see "Changing the engine").
+How a deck works: the file anatomy, the frame contract, steps, shots and motion. The engine is the `<script>` and `<style>` in `assets/starter.html`; each deck carries its own copy, and you may change it when the story needs something new (see [ENGINE-ADVANCED.md](ENGINE-ADVANCED.md)).
 
 ## Anatomy
 
@@ -47,7 +47,7 @@ Each `data-acts` entry may carry `"s"`, a short HUD label (default: "II · Spraw
 - `data-steps`: the highest step number (a frame with steps 0–5 has `data-steps="5"`).
 - `data-act`: index into `data-acts`. Frames of one act are consecutive.
 - `data-cams`: one shot per step, so length is `data-steps + 1`.
-- `--lit`: the frame's accent, normally its act's accent. Prefer `var(--primary)` or another role token from THEME.md; recognized legacy hexes remain supported.
+- `--lit`: the frame's accent, normally its act's accent. Prefer `var(--primary)` or another role token from [THEME.md](THEME.md#role-variables); recognized legacy hexes remain supported.
 - `class`: `frame` plus the archetype class (`a-…`) whose styles it uses; bespoke frames add their own `a-<name>` class.
 - Optional `data-x`/`data-y`: pin a frame in the world (multiples of 2200 / 1500 keep the grid). Without them, frames snake 4 per row.
 - `data-backup`: place an appendix frame after the story and give it a unique `id`. Its position is assigned separately from the main layout. See [PRESENTING.md](PRESENTING.md#qa-backup-slides) for Q&A controls.
@@ -93,43 +93,4 @@ Build-ups on dense diagrams (the blueprint archetype) push in on each new part, 
 - `glide`: entering a new act zooms out with the act card; moving within an act glides.
 - `swoop`: every frame change zooms out and back in, and new acts also show the act card.
 
-## Testing hook
-
-`window.deck` and its compatibility alias `window.__deck` expose `go(frameIndex, step)`, `next()`, `prev()`, `toggleTheme()`, `setPalette(id)`, `palette()`, `palettes`, `cyclePalette()`, `get()`, `steps`, `cam()`, `overview(on)`, `presenter()`, `frames`, `notes()` and `config`. Frame indexes are zero-based. Both API names refer to the same object. `scripts/shoot.js` drives either API; add `--palette all` for the full palette/appearance matrix.
-
-`jump(backupId)` opens an appendix frame and `back()` restores the saved position. `frames[].backup` identifies appendix frames, and `mainCount` gives the story length. `count`, `steps`, `go` and the slide hash still use the complete frame list.
-
-Generated modern components may infer steps from `data-step` and `data-hl`; an explicit `data-steps` still wins. `data-cams` accepts the original array or a sparse object keyed by step. A legacy `"world"` shot is retained. `data-finale` adds one final world shot, so use one convention per frame.
-
-URLs support `#slide=N&step=S` (slide numbers are one-based), `?theme=light`, `?palette=epam-ai`, `?motion=0`, `?presenter`, `?print`, `?print=steps` and `?embed&static=1`. `C` cycles color palettes, `T` toggles appearance, `O` opens overview, `P` opens the presenter and `?` shows shortcuts. Reduced motion replaces camera travel with an immediate shot and disables delayed heritage effects. Buttons and links keep their normal Enter/Space behavior.
-
-## Preserve a reference world's composition
-
-For a migrated deck with deliberate world geometry, optional `world` settings
-preserve the reference instead of recalculating every part. Coordinates refer to
-the normalized world after layout (the included workshop starts at 0,0):
-
-```json
-{"world":{"finale":{"x":4200,"y":2676,"s":0.138},
- "thread":"M800,450 L8480,450 L8480,1950 L800,1950 L800,3450 L6300,3450",
- "showActsOnZoom":true,"labelLineHeight":"normal",
- "minimap":{"viewBox":[-200,-300,8900,4400],"preserveAspectRatio":"xMidYMid meet",
- "radius":60,"frameStroke":14,"viewStroke":22,"pathStroke":12},
- "auras":[{"size":1500,"alpha":0.07,"color":"#38E5CE"}]}}
-```
-
-`finale` overrides only the closing world shot; overview keeps its automatic
-camera. `thread` is shared by the world and minimap. Aura entries correspond to
-frame order and use that frame's center; omitted trailing entries use defaults.
-An act may specify `width` in CSS pixels to preserve its HUD segment. Leave these
-settings out for automatic layout. The builder rejects invalid camera scales,
-minimap bounds, segment widths and aura values.
-
-Legacy frames retain their original title wrapping and spacing. Mark a frame
-`class="frame deck-modern"` when adopting the newer REA typography and spacing;
-the included trend/share fragments already opt in. The original `.a-title`
-archetype keeps its smaller logo-title line without changing workshop `.f1`.
-
-## Changing the engine
-
-Change it when a story needs a camera move, layout or behaviour the engine lacks. Keep these working: the frame contract, `window.__deck`, the light-mode stylesheet, and keyboard controls (→/space next, ← back, T theme, B blank, F fullscreen, Home/End). Re-run the self-check on the whole deck after an engine change.
+Testing hook, URL parameters, preserved world layouts and engine changes: [ENGINE-ADVANCED.md](ENGINE-ADVANCED.md).

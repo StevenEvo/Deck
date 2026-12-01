@@ -267,6 +267,26 @@ def validate_world(config: dict, frame_count: int) -> None:
             raise ValueError("Each aura needs a color, positive size, and alpha between 0 and 1")
 
 
+def validate_cameras(frame: dict, number: int) -> None:
+    """Reject a frame whose data-cams cannot match its data-steps (ENGINE.md, frame contract)."""
+    if "data-steps" not in frame or "data-cams" not in frame:
+        return
+    try:
+        steps = int(frame["data-steps"])
+    except ValueError:
+        raise ValueError(f"Frame {number}: data-steps must be an integer, got {frame['data-steps']!r}")
+    cams = json.loads(frame["data-cams"])
+    # data-finale legitimately adds one trailing world shot.
+    allowed = {steps + 1, steps + 2} if "data-finale" in frame else {steps + 1}
+    if isinstance(cams, list) and len(cams) not in allowed:
+        raise ValueError(
+            f"Frame {number}: data-steps={steps} needs {steps + 1} data-cams shots, found {len(cams)}")
+    if isinstance(cams, dict):
+        bad = [key for key in cams if not key.isdigit() or int(key) > max(allowed) - 1]
+        if bad:
+            raise ValueError(f"Frame {number}: data-cams keys {bad} are outside steps 0-{steps}")
+
+
 def build(source: str, override: dict | None = None, *, comparison_designs=None) -> str:
     info = SourceInfo(source)
     frames = re.findall(r"<section\b.*?</section>", source, re.S)
@@ -286,12 +306,12 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
         raise ValueError("Define acts in deck-config or #stage[data-acts]")
     validate_backups(info, config)
     validate_world(config, len(info.frames))
-    for frame in info.frames:
+    for number, frame in enumerate(info.frames, 1):
         act = int(frame.get("data-act", 0))
         if not 0 <= act < len(config["acts"]):
             raise ValueError(f"Frame act {act} is not defined")
         if "data-cams" in frame:
-            json.loads(frame["data-cams"])
+            validate_cameras(frame, number)
     # Keep source-specific CSS, but use the bundled fonts consistently.
     source_css = "\n".join(text for attrs, text in re.findall(r"<style\b([^>]*)>(.*?)</style>", source, re.S)
                            if "data-deck-style" not in attrs or re.search(r'data-deck-style=[\'\"]source[\'\"]', attrs))
