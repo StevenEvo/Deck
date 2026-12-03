@@ -1,0 +1,7 @@
+{
+  "about": "Advance widths of the frame title (.p-gov / .pt-horizon .mega: uppercase, weight 800, font-stretch 125%, letter-spacing .02em) in thousandths of an em, one per character of `chars`, per design; a design without a row uses the base widths, which are wide, so its warnings err on the safe side. build_deck.py uses them to warn about titles that need three lines. Measured in Chromium from a deck built with --all-design-assets; measure again when a design's display font changes.",
+  "chars": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 &-–—:;,.'’\"“”?!%/+()#@*$€£",
+  "designs": {
+    "base": [953,934,962,953,883,819,1032,1009,393,754,971,774,1168,1008,1032,881,1032,952,888,868,989,924,1233,959,938,877,806,723,803,809,801,809,811,736,823,811,324,1021,436,645,1270,364,370,370,370,298,325,542,577,577,735,378,1152,328,756,391,391,777,1273,451,730,819,798]
+  }
+}

@@ -63,6 +63,86 @@ def load_registry(path: Path, extra=None):
     return registry
 
 
+# Text contrast (WCAG 2): body text needs 7:1 on the deck background, every other text pairing 4.5:1.
+# Graphic tokens keep their source hexes; text in a role colour uses its `<role>-ink` token when present.
+TEXT_ROLES = 'primary secondary tertiary quaternary brand blue teal teal-d violet indigo cyan green red ember amber pink orchid lime'.split()
+SURFACES = ('void', 'panel', 'panel2')
+CARDS = ('paper', 'paper2')
+
+
+def _rgb(value):
+    value = value.lstrip('#')
+    return [int(value[i:i + 2], 16) for i in (0, 2, 4)], (int(value[6:8], 16) / 255 if len(value) == 8 else 1.0)
+
+
+def _over(top, bottom):
+    (fg, alpha), (bg, _) = _rgb(top), _rgb(bottom)
+    return '#' + ''.join(f'{round(f * alpha + b * (1 - alpha)):02x}' for f, b in zip(fg, bg))
+
+
+def contrast_ratio(a, b):
+    def luminance(value):
+        channels = [c / 255 for c in _rgb(value)[0]]
+        channels = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def contrast_findings(registry, ids=None):
+    """Text/background pairs below their WCAG minimum, one line each, for every mode of the given palettes."""
+    found = []
+    for key in ids or registry:
+        for mode, tokens in registry[key].get('modes', {}).items():
+            def bg(name):
+                return _over(tokens[name], tokens['void']) if name != 'void' else tokens['void'][:7]
+            pairs = [('txt', 'void', 7.0)] + [('txt', b, 4.5) for b in SURFACES[1:] + CARDS]
+            pairs += [(fg, b, 4.5) for fg in ('txt2', 'txt3') for b in SURFACES + CARDS]
+            pairs += [(fg, b, 4.5) for fg in ('ink', 'ink2') for b in CARDS]
+            for fg, back, need in pairs:
+                if fg in tokens and back in tokens:
+                    colour, under = _over(tokens[fg], bg(back)), bg(back)
+                    ratio = contrast_ratio(colour, under)
+                    if ratio < need:
+                        found.append(f'{key}/{mode}: {fg} {tokens[fg]} on {back} {under} is {ratio:.2f}:1, needs {need:g}:1')
+            for role in TEXT_ROLES:
+                ink = f'{role}-ink' if f'{role}-ink' in tokens else role
+                if ink not in tokens:
+                    continue
+                worst = min(SURFACES, key=lambda b: contrast_ratio(_over(tokens[ink], bg(b)), bg(b)))
+                ratio = contrast_ratio(_over(tokens[ink], bg(worst)), bg(worst))
+                if ratio < 4.5:
+                    hint = '' if ink.endswith('-ink') else f'; add {role}-ink as its text shade and keep {role} for graphics'
+                    found.append(f'{key}/{mode}: {ink} {tokens[ink]} as text on {worst} {bg(worst)} is {ratio:.2f}:1, needs 4.5:1{hint}')
+            for name in tokens:
+                if name.startswith('on-'):
+                    surface = 'primary' if name == 'on-accent' else name[3:]
+                    if surface in tokens:
+                        ratio = contrast_ratio(_over(tokens[name], tokens[surface][:7]), tokens[surface][:7])
+                        if ratio < 4.5:
+                            found.append(f'{key}/{mode}: {name} {tokens[name]} on {surface} {tokens[surface]} is {ratio:.2f}:1, needs 4.5:1')
+    return found
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description='Check text contrast of the palette registry (WCAG 2).')
+    parser.add_argument('--registry', type=Path, default=Path(__file__).resolve().parents[1] / 'assets' / 'palettes.json')
+    parser.add_argument('--palette', action='append', help='Palette id to check; repeat for several (default: all)')
+    args = parser.parse_args()
+    registry = load_registry(args.registry)
+    unknown = [p for p in args.palette or [] if p not in registry]
+    if unknown:
+        parser.exit(1, f'palettes: unknown palette {", ".join(unknown)}\n')
+    found = contrast_findings(registry, args.palette)
+    checked = [k for k in (args.palette or registry) if registry[k].get('modes')]
+    for line in found:
+        print(line)
+    print(f'{len(found)} contrast problem(s) in {len(checked)} palette(s), both modes')
+    if found:
+        raise SystemExit(1)
+
+
 def palette_css(registry):
     rules = []
     for key, palette in registry.items():
@@ -127,3 +207,7 @@ def bridge_css(css):
 
 
 INK_VAR = re.compile(r'var\(--palette-ink-[^)]*\)|var\(--palette-(?P<hex>[0-9a-f]{6}),#[0-9a-fA-F]{6}\)|var\(--(?P<role>[a-z][a-z0-9-]*)\)')
+
+
+if __name__ == '__main__':
+    main()

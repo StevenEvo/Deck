@@ -2,6 +2,31 @@
 
 History of the deck skill, kept outside the skill folder so agents do not load it.
 
+## Presenting, sharing and checking update (2.6.0)
+
+Builds on the 2.5.0 cinematic motion engine; decks built with 2.4.0 or 2.5.0 still restyle with `apply_design.py` (signature allow-list plus fixture tests).
+
+**Presenting**
+- The opening plays without the title stutter: the stage waits for fonts (capped at 0.8 s), each frame owns its `--arrive` so entrances no longer jump when the camera lands, and the grain no longer re-renders on landing.
+- Tracking-in titles keep their resting line breaks while the letter-spacing tightens. A frame title too long for one line shrinks to fit one (down to 0.6×), else two (down to 0.35×), instead of growing over the subtitle.
+- Smoother camera: a glide or swoop past a neighbouring frame zooms out until both ends are in view; a key pressed mid-flight keeps the camera's speed (roll included) instead of braking; zoomed-out moves, the overview and the finale render lighter on large and Retina screens.
+- T and C crossfade; the overview works by keyboard (arrows, Home/End, Tab, Enter); slide links carry the frame id and follow their frame when frames are inserted.
+- Fixed: dead arrow and clicker keys after clicking a control, hard cuts under reduced motion, diagram packets that never paused, one broken component blanking the deck, held keys racing through builds, presenter-view link loss and cross-talk, pinch and long-press misfires, keys reaching the deck behind the help dialog, and the Venn's overlap labels never appearing.
+- Opt-in `data-fit` text that shrinks to fit its box; embedded decks refit with their frame.
+
+**Sharing**
+- `build_deck.py --audience` builds a copy without speaker notes, cues, talk data or the presenter view, refuses to write if any note text would remain, leaves out fonts licensed for internal use (manifest `license`; `--keep-internal-fonts` keeps them), and shows a first-frame hint.
+- `scripts/export_pdf.js` exports a searchable PDF, one page per frame or per build.
+- `--all-design-assets` (builder and `apply_design.py`) packages every design's fonts and artwork so `C` switches complete designs offline.
+- Manifest: optional `headingFontStack`, `files.title-logo` and per-font `license`.
+
+**Building and checking**
+- The builder warns about the build contract (unreachable or empty builds, extra cameras, notes past the last build, partial timing, repeated archetypes, copy length, opening titles that need three lines, text contrast), `--strict` makes them errors, and `--outline` lists the frames.
+- `shoot.js` writes contact sheets by default (`--sheet` still pages them), fails on any network request, checks layout in frame units (margin, cut, crop, small, fit), walks every build back with ←, flags dead builds and look-alike frames, and settles each build faster. `--film` is unchanged.
+- `palettes.py` checks text contrast (WCAG 2); `measure_moves.js` measures camera smoothness on a real display; `test_check.js` tests the checker and PDF export on fixture decks; `apply_design.py --motion-signature` prints a runtime's signature for `LEGACY_MOTION`.
+- `REVIEW.md`: what to judge on the contact sheets that `report.json` cannot measure.
+- Prebuilt `assets/*.html` regenerated from their sources.
+
 ## Cinematic motion update (2.5.0)
 
 - **Camera moves:** `data-cams` shots may be objects (`x y s roll arc ease dur drift hold`) or named moves (`push`, `orbit-*`, `dutch-*`, `drift`, `snap`, `settle`); per-shot easing (named or cubic-bezier), roll with automatic scale fit, curved arcs with banking, drift while a shot holds, `data-depth` parallax.

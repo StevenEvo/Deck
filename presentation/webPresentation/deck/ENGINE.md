@@ -4,23 +4,28 @@ How a deck works: the file anatomy, the frame contract, steps, shots and motion.
 
 ## Anatomy
 
+What the source carries:
+
 ```
-#stage  data-acts='[{"k":"Prologue","t":"…"},{"k":"Act I","t":"The people"},…,{"k":"Epilogue","t":"Lights out"}]'
-        data-transition="glide" | "swoop"
-  #world            ← frames go here, in story order
-    .dots, then <section class="frame …"> × N
-  .finale           ← the closing line and credit shown on the finale
-  .hud              ← brand line, "where" counter, act progress, minimap
-.nav                ← back / next / theme buttons
+<script type="application/json" id="deck-config">  ← id, title, brand, acts, transition, finale, talk, palette, mode
+#viewport > #stage
+  #world                    ← frames, in story order
+    <section class="frame …"> × N
+      .in                   ← the frame's content
+      aside.notes           ← speaker notes (left out of --audience builds)
 ```
 
-The engine derives all world furniture from the frames: positions (when a frame has no `data-x`/`data-y`), the dotted thread, auras, act labels, minimap, HUD act segments, ghost numbers and the finale shot. Leave those out of the source; frame order in the DOM is the story order. Generated furniture uses `cd-` class names. Existing `.ghost` labels are retained and numbered.
+What the engine adds at load, all with `cd-` class names: in `#world` the dots, auras, thread, act labels and ghost numbers; on `#stage` the vignette, grain, finale and HUD with its minimap; on the page the nav buttons, help, blank screen and goto counter. Acts and transition may also sit on `#stage` as `data-acts` and `data-transition`, as in the starter source; `deck-config` or `--config` wins when both are set.
+
+The engine derives all world furniture from the frames: positions (when a frame has no `data-x`/`data-y`), the dotted thread, auras, act labels, minimap, HUD act segments, ghost numbers and the finale shot. Leave those out of the source; frame order in the DOM is the story order. Existing `.ghost` labels are retained and numbered.
 
 ## Shared sources and build
 
 `assets/runtime.js` contains the shared engine, derived from cinematic-deck 1.2. `assets/heritage.css` preserves the original palette, motion primitives and all thirteen archetypes, including literal SVG light-theme remapping. `assets/components.css` adds the newer components; `assets/compatibility.css` resolves their overlap. Source-specific CSS is included before the heritage rules. `assets/palettes.json`, `palettes.css` and `palette-runtime.js` add independent corporate color selection; `scripts/palettes.py` validates the registry and bridges recognized legacy CSS literals with base-preserving fallbacks.
 
-`scripts/build_deck.py source.html output.html [--config config.json] [--design <id>]` embeds these assets and the source's frames into one offline HTML file. `--palette` remains an alias. For design-only edits to a complete deck, `scripts/apply_design.py` checks compatible source motion functions and frame markup before using the builder; it also supports an in-place backup. It deliberately leaves custom engines/extra scripts to manual editing. Edit sources and shared assets, then rebuild; avoid making generated copies the only source of a fix. Ready-to-open starter and example builds remain in `assets/`.
+`scripts/build_deck.py source.html output.html [--config config.json] [--design <id>] [--audience] [--strict]` embeds these assets and the source's frames into one offline HTML file. `--palette` remains an alias. `build_deck.py source.html --outline` prints the frame list (number, act, archetype, headline, builds, minutes) without building. For design-only edits to a complete deck, `scripts/apply_design.py` checks compatible source motion functions and frame markup before using the builder; it also supports an in-place backup. It deliberately leaves custom engines/extra scripts to manual editing. Edit sources and shared assets, then rebuild; avoid making generated copies the only source of a fix. Ready-to-open starter and example builds remain in `assets/`.
+
+Before changing any of the motion functions that `apply_design.py` checks (`MOTION_FUNCTIONS`: `go`, `fly`, `shot`, `counters`, `setOverview` and others), add the current version's signature to `LEGACY_MOTION` and a fixture in `scripts/fixtures/` (`python3 scripts/apply_design.py <deck> --motion-signature` on a deck built with it); otherwise existing decks stop restyling. After changing the runtime, the shared CSS or a script, run the regressions: `python3 scripts/test_build.py` for the builder, palettes and lint, `node <skill-dir>/scripts/test_motion.js` for camera moves and motion, and `node <skill-dir>/scripts/test_check.js` from a directory with `playwright-core` for the checker and PDF export (fixture decks with planted problems; about a minute). Before and after a change that affects rendering cost (compositing hints, world decoration, filters on large elements), run `node <skill-dir>/scripts/measure_moves.js <deck.html>` on the display you present from: it opens a visible browser at the screen's full size and traces five camera moves against a smoothness bar (at most 5 frames over 25 ms and 20 frames with missing tiles per move).
 
 `<script type="application/json" id="deck-config">` configures `id`, `title`, `brand`, `acts`, `transition`, `finale`, optional `layout`, `talk`, `palette`, `mode` and `palettes`. The builder's `--config` merges these top-level keys over inline config; `--palette <id>` overrides the selection. Legacy `#stage[data-acts]` and `data-transition` remain supported; config takes precedence. Use a unique `id` for unrelated decks so presenter messages and saved appearance/palette choices remain separate. `acts[].s` and `acts[].short` both supply short HUD labels. See THEME.md before selecting or adding a corporate palette.
 
@@ -58,7 +63,7 @@ The engine sets `data-at="<step>"` on the active frame and toggles `.on` on ever
 
 ## Motion primitives
 
-Everything that moves is one of these. `--d` (a CSS duration on the element) staggers entrances; all of them wait for `--arrive`, the engine's signal that the camera has landed.
+Everything that moves is one of these. `--d` (a CSS duration on the element) staggers entrances; all of them wait for `--arrive`, the engine's signal that the camera has landed. Each frame carries its own `--arrive`: it is set when the frame activates and cleared on its next build, so delays already running are never re-timed. When writing a custom `@keyframes` entrance, start it from `calc(var(--arrive) + …)` like the built-in ones.
 
 | Class | Behaviour | Fires |
 |---|---|---|
@@ -73,6 +78,8 @@ Everything that moves is one of these. `--d` (a CSS duration on the element) sta
 | `.band` with `.ah` / `.al` | Arrow heads and labels of a connector appear. | its step |
 | `.ck` | Checklist row slides in. | inside an `.on` parent |
 | `[data-count]` | Number counts up when visible. Options: `data-pre`, `data-suf`, `data-dec`, `data-pad`, `data-dur`, `data-delay`, `data-ease="linear"`, `data-scramble`. | frame arrives / its step |
+| `[data-fit]` | Text shrinks until it fits its own box (give the element a width and a height or max-height), down to `data-fit` × its size (`0.6` by default). Text that still does not fit gets `data-overflow`, which the self-check reports as `fit`. Refits after a design switch and before print. | load |
+| Frame titles (`.p-gov`, `.p-gen`, horizon `.mega`/`.pre`) | Automatic, no attribute. Line breaks are fixed at rest before the tracking-in reveal, so the title never re-wraps mid-animation. A title that needs more than one line shrinks to fit one (down to 0.6× its size), else to fit two (down to 0.35×); only past that does it take a third line, which `build_deck.py` warns about (estimated from `assets/title-metrics.json` for the selected design), so keep opening titles short. `data-fit` on the element takes over sizing. | load |
 
 More motion primitives (masked reveals, kinetic type, rack focus, odometer, path trails) and the motion style are in [MOTION.md](MOTION.md).
 
@@ -95,5 +102,7 @@ Build-ups on dense diagrams (the blueprint archetype) push in on each new part, 
 - `glide`: entering a new act zooms out with the act card; moving within an act glides.
 - `swoop`: every frame change zooms out and back in, and new acts also show the act card.
 - `whip`, `zoom`, `wipe`, `iris`, and the automatic match-cut: see [MOTION.md](MOTION.md).
+
+With `glide` or `swoop`, a jump past a neighbouring frame (a slide number, Home/End, a slide link) dives: the camera zooms out until both ends are in view, taking longer the further it goes (1.4–3.2 s). Picks from the overview start zoomed out and fly straight in.
 
 Testing hook, URL parameters, preserved world layouts and engine changes: [ENGINE-ADVANCED.md](ENGINE-ADVANCED.md).

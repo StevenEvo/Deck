@@ -45,6 +45,15 @@ Screenshot checks use contact sheets to keep review cheap:
 `node scripts/shoot.js deck.html shots/deck --static --sheet`
 (needs `playwright-core`; see SKILL.md step 4).
 
+Share and export:
+
+```bash
+python3 scripts/build_deck.py deck-source.html deck-audience.html --config deck.json --audience  # no notes, no talk data
+node scripts/export_pdf.js deck-audience.html deck.pdf                                         # searchable PDF
+python3 scripts/build_deck.py deck-source.html --outline                                        # frame list
+node scripts/test_check.js                                                                      # checker regressions
+```
+
 The public edition contains the original EPAM title masks and shared fonts.
 See [design assets](presentation/webPresentation/deck/THEME-EXTEND.md#design-assets)
 for configuring local brand resources. The same `deck` folder can be installed

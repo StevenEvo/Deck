@@ -1,12 +1,15 @@
 """Portable build regressions; run with python3 scripts/test_build.py."""
+from contextlib import contextmanager
 import json
 from base64 import b64decode, b64encode
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import unittest
-from build_deck import ASSETS, build
-from palettes import bridge_css, load_registry
+from unittest import mock
+from build_deck import ASSETS, build, internal_fonts, lint, outline
+from palettes import bridge_css, contrast_findings, contrast_ratio, load_registry
 from apply_design import apply_design, write_design
 from compare_deck import build_comparison
 
@@ -14,6 +17,39 @@ from compare_deck import build_comparison
 def frame(steps=0, cams='[[0,0,1]]', attrs='', inner='<h2 class="h">Frame.</h2>'):
     return f'<section class="frame" data-act="0" data-steps="{steps}" data-cams=\'{cams}\' {attrs}><div class="in">{inner}</div></section>'
 
+
+
+@contextmanager
+def sample_design():
+    """A copy of the assets with one neutral extra design, `sample`: an internal and an open font,
+    a title logo and narrow title widths. Tests use it instead of a bundled brand."""
+    import apply_design as design_module
+    import build_deck
+    with tempfile.TemporaryDirectory() as temp:
+        assets = Path(temp) / 'assets'
+        shutil.copytree(ASSETS, assets)
+        root = assets / 'design-artifacts' / 'sample'
+        (root / 'fonts').mkdir(parents=True)
+        (root / 'logos').mkdir()
+        (root / 'fonts' / 'Sample-Regular.otf').write_bytes(b'internal font placeholder')
+        (root / 'fonts' / 'SampleOpen-Regular.otf').write_bytes(b'open font placeholder')
+        (root / 'logos' / 'mark.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>')
+        manifest = json.loads((assets / 'design-artifacts/manifest.json').read_text(encoding='utf-8'))
+        manifest['sample'] = {'titleMark': 'Sample', 'fontStack': ['Sample', 'Sample Open'], 'fonts': [
+            {'family': 'Sample', 'file': 'sample/fonts/Sample-Regular.otf', 'weight': 400, 'style': 'normal', 'license': 'internal'},
+            {'family': 'Sample Open', 'file': 'sample/fonts/SampleOpen-Regular.otf', 'weight': 400, 'style': 'normal', 'license': 'open'}],
+            'files': {'title-logo': 'sample/logos/mark.svg'}}
+        (assets / 'design-artifacts/manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+        registry = json.loads((assets / 'palettes.json').read_text(encoding='utf-8'))
+        loaded = load_registry(ASSETS / 'palettes.json')
+        clean = next(key for key, entry in loaded.items() if entry['modes'] and not contrast_findings(loaded, [key]))
+        registry['sample'] = {**registry[clean], 'label': 'Sample'}
+        (assets / 'palettes.json').write_text(json.dumps(registry), encoding='utf-8')
+        metrics = json.loads((assets / 'title-metrics.json').read_text(encoding='utf-8'))
+        metrics['designs']['sample'] = [round(width * .5) for width in metrics['designs']['base']]
+        (assets / 'title-metrics.json').write_text(json.dumps(metrics), encoding='utf-8')
+        with mock.patch.object(build_deck, 'ASSETS', assets), mock.patch.object(design_module, 'ASSETS', assets):
+            yield assets
 
 class MotionValidationTests(unittest.TestCase):
     CONFIG = {'acts': [{'k': 'Prologue', 't': 'One'}]}
@@ -120,6 +156,19 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(details['framesByteIdentical'])
         self.assertIn('data-palette="ah"', restyled)
 
+    def test_decks_built_with_the_2_5_0_engine_can_still_be_restyled(self):
+        from apply_design import MOTION_FUNCTIONS, LEGACY_MOTION, function_block, motion_signature
+        legacy = json.loads((Path(__file__).parent / 'fixtures/legacy-motion-2.5.0.json').read_text(encoding='utf-8'))
+        deck = build((ASSETS / 'sources/starter.html').read_text())
+        old = deck
+        for name in MOTION_FUNCTIONS:
+            old = old.replace(function_block(old, name), legacy[name])
+        self.assertNotEqual(old, deck)
+        self.assertIn(motion_signature(old), LEGACY_MOTION)
+        design = [key for key in load_registry(ASSETS / 'palettes.json') if key != 'base'][0]
+        restyled, details = apply_design(old, design)
+        self.assertTrue(details['framesByteIdentical'])
+        self.assertIn(f'data-palette="{design}"', restyled)
     def test_icon_references_expand_to_the_stored_svg_and_unknown_names_fail(self):
         from build_deck import expand_icons
         svg = (ASSETS / 'icons/azure-aks.svg').read_bytes()
@@ -207,6 +256,20 @@ class BuildTests(unittest.TestCase):
                     self.assertEqual({name for name, data in known.items() if data in output}, files)
                 previous = rebuilt
 
+    def test_all_design_assets_survive_rebuild_and_restyle(self):
+        source = (ASSETS / 'sources/starter.html').read_text(encoding='utf-8')
+        registry = load_registry(ASSETS / 'palettes.json')
+        manifest = json.loads((ASSETS / 'design-artifacts/manifest.json').read_text(encoding='utf-8'))
+        designs = [key for key in registry if key != 'base']
+        bundled, _ = apply_design(source, designs[0], all_design_assets=True)
+        asset_styles = re.compile(r'<style[^>]+data-design-artifacts="([^"]+)"')
+        self.assertEqual(asset_styles.findall(bundled), [key for key in designs if key in manifest])
+        self.assertEqual(bundled, build(bundled))
+        restyled, _ = apply_design(bundled, designs[-1])
+        self.assertEqual(asset_styles.findall(restyled), asset_styles.findall(bundled))
+        with self.assertRaisesRegex(ValueError, 'allDesignAssets must be boolean'):
+            build(source, {'allDesignAssets': 'yes'})
+
     def test_design_application_preserves_content_cameras_and_world(self):
         world = {'finale': {'x': 4200, 'y': 2676, 's': .138},
                  'auras': [{'size': 1500, 'alpha': .07, 'color': '#FF4868'}]}
@@ -271,7 +334,6 @@ class BuildTests(unittest.TestCase):
                         self.assertEqual(tokens[role], color)
                         self.assertEqual(tokens['brand-' + role], color)
                     self.assertTrue(all(tokens[role] in expected.values() for role in ['primary', 'secondary', 'tertiary', 'quaternary']))
-
     def test_text_contrast_variants_do_not_replace_graphics(self):
         source = '.example{color:var(--blue);background:var(--blue);fill:#62A0FF;stroke:#38E5CE}.caption{color:#62A0FF}'
         result = bridge_css(source)
@@ -381,6 +443,134 @@ class BuildTests(unittest.TestCase):
             with self.subTest(world=world), self.assertRaises(ValueError):
                 build(source, {'world': world})
 
+
+    def gallery_source(self):
+        directory = ASSETS.parent / 'archetypes'
+        names = ('option-grid', 'process', 'kpi', 'table')
+        return '\n'.join((directory / f'{n}.html').read_text(encoding='utf-8') for n in names) + '\n' + \
+            (ASSETS / 'sources/qa-appendix.html').read_text(encoding='utf-8')
+
+    def test_audience_build_drops_notes_talk_and_presenter(self):
+        source = self.gallery_source()
+        config = {'acts': [{'k': 'Gallery', 't': 'Archetypes'}],
+                  'talk': {'qa': [{'question': 'What does the pilot review depend on?',
+                                   'answer': 'Show the two inputs to the review.', 'goto': 'pilot-dependencies'}],
+                           'prep': ['Rehearse the pilot numbers with finance first.'], 'minutes': 10}}
+        presenter = build(source, config)
+        shared = build(source, config, audience=True)
+        self.assertIn('<aside class="notes">', presenter)
+        self.assertNotIn('<aside class="notes">', shared)
+        data = json.loads(re.search(r'id="deck-config">(.*?)</script>', shared, re.S)[1])
+        self.assertNotIn('talk', data)
+        self.assertIs(data['audience'], True)
+        for text in ('Show the two inputs to the review.', 'Rehearse the pilot numbers'):
+            self.assertNotIn(text, shared)
+        self.assertEqual(shared.count('<section class="frame'), presenter.count('<section class="frame'))
+        self.assertIn('id="pilot-dependencies"', shared)
+
+    def test_audience_build_strips_comments_and_cues_and_refuses_hidden_notes(self):
+        frame = ('<section class="frame" data-act="0" data-steps="1"{extra}><div class="in"><h2 class="h">A claim '
+                 'that holds up well.</h2><!-- remember the budget row --><p data-step="1">Shown</p></div>'
+                 '<aside class="notes"><p data-cue="Pause here">Mention the confidential budget figure now.</p></aside></section>')
+        config = {'acts': [{'k': 'A'}]}
+        shared = build(frame.format(extra=''), config, audience=True)
+        for leftover in ('remember the budget', 'data-cue', 'confidential budget'):
+            self.assertNotIn(leftover, shared)
+        leaky = frame.format(extra=' data-title="Mention the confidential budget figure now."')
+        with self.assertRaisesRegex(ValueError, 'Audience build stopped'):
+            build(leaky, config, audience=True)
+        self.assertIn('confidential budget', build(leaky, config))
+
+    def test_lint_reports_the_build_contract(self):
+        def frame(attrs, body='', notes=''):
+            return (f'<section class="frame a-split" data-act="0" {attrs}><div class="in">'
+                    f'<h2 class="h">Every team ships on one paved road.</h2>{body}</div>{notes}</section>')
+        source = '\n'.join([
+            frame('data-steps="2" data-minutes="2"', '<p data-step="1">a</p><p data-step="3">b</p>'),
+            frame('data-steps="3"', '<p data-step="1">a</p><p data-step="2">b</p>',
+                  '<aside class="notes"><p>zero</p><p data-beat="5">late</p></aside>'),
+            frame('data-steps="1" data-cams=\'[[0,0,1],[0,0,1],[0,0,1]]\'', '<p data-step="1">a</p>'),
+        ])
+        found = '\n'.join(lint(source, {'acts': [{'k': 'Prologue'}, {'k': 'Act I'}, {'k': 'Epilogue'}]}))
+        self.assertIn('Frame 01', found)
+        self.assertIn('data-steps is 2, so build 3 never shows', found)
+        self.assertIn('Frame 02 (Every team ships on one paved road.): build 3 changes nothing', found)
+        self.assertIn('notes for build 5 but the last build is 3', found)
+        self.assertIn('data-cams has 3 entries but the frame has 2 positions', found)
+        self.assertIn('same archetype as the frame before (a-split)', found)
+        self.assertIn('data-minutes is set on 1 of 3 main frames; missing on 02, 03', found)
+        self.assertIn('1 act between Prologue and Epilogue', found)
+
+    def test_lint_is_quiet_on_a_clean_frame_and_skips_runtime_components(self):
+        clean = ('<section class="frame" data-act="0" data-steps="2"><div class="in"><h2 class="h">Every team ships on '
+                 'one paved road.</h2><p data-step="1">a</p><p data-hl="2">b</p></div></section>')
+        acts = {'acts': [{'k': 'Act I'}, {'k': 'Act II'}]}
+        self.assertEqual(lint(clean, acts), [])
+        dynamic = clean.replace('<p data-hl="2">b</p>', '<div class="cd-line" data-series="[]"></div>').replace(
+            'data-steps="2"', 'data-steps="3"')
+        self.assertEqual(lint(dynamic, acts), [])
+    def test_lint_warns_about_titles_that_need_three_lines(self):
+        def opening(title, cls='a-title', tag='h1 class="p-gov"', style=''):
+            return (f'<section class="frame {cls}" data-act="0" data-steps="0"{style}><div class="in">'
+                    f'<div class="p-title"><{tag}>{title}</{tag.split()[0]}></div></div></section>')
+        acts = {'acts': [{'k': 'Act I'}, {'k': 'Act II'}]}
+        long = 'An Extremely Long Opening Title That Really Should Be Rewritten By The Author Today'
+        two = 'The Very Long Governance Title For Everyone'
+        self.assertIn('needs three lines', '\n'.join(lint(opening(long), acts)))
+        self.assertEqual(lint(opening(two), acts), [])  # two lines at the smallest size are allowed
+        with sample_design():
+            self.assertEqual(lint(opening(long), {**acts, 'palette': 'sample'}), [])  # condensed display face
+        self.assertIn('needs three lines', '\n'.join(lint(opening(two, 'pt-horizon', 'div class="mega"', ' style="--fs:400px"'), acts)))
+        self.assertIn('needs three lines', '\n'.join(lint(opening('Short<br>Title<br>Here'), acts)))  # authored breaks count
+
+    def test_outline_numbers_frames_like_the_presenter(self):
+        source = (ASSETS / 'sources/example.html').read_text(encoding='utf-8')
+        config = json.loads((ASSETS / 'sources/example.json').read_text(encoding='utf-8'))
+        rows = outline(source, config).splitlines()
+        self.assertTrue(rows[0].startswith('#'))
+        self.assertIn('Act I · The people', rows[3])
+        self.assertRegex(rows[3], r'^02 .*a-venn .*Every enterprise build answers to three groups\. +4$')
+        self.assertRegex(rows[14], r'^13 .* 2 \(finale\)$')
+        self.assertEqual(rows[-1], '13 main frames, 60 positions (frame × build)')
+        appendix = outline((ASSETS / 'sources/qa-appendix.html').read_text(encoding='utf-8'), {'acts': [{'k': 'Q&A'}]})
+        self.assertIn('B2', appendix)
+        self.assertTrue(appendix.endswith('0 main frames, 2 Q&A backups, 3 positions (frame × build)'))
+    def test_bundled_palettes_meet_text_contrast(self):
+        registry = load_registry(ASSETS / 'palettes.json')
+        self.assertEqual(contrast_findings(registry, ['base']), [])
+        self.assertTrue(all(line.split('/')[0] in registry for line in contrast_findings(registry)))
+        self.assertAlmostEqual(contrast_ratio('#000000', '#FFFFFF'), 21, places=3)
+        self.assertAlmostEqual(contrast_ratio('#777777', '#FFFFFF'), 4.48, places=2)
+
+    def test_contrast_flags_weak_text_and_suggests_an_ink_token(self):
+        registry = load_registry(ASSETS / 'palettes.json')
+        weak = json.loads(json.dumps(next(entry for entry in registry.values() if 'light' in entry['modes'])))
+        light = weak['modes']['light']
+        light['txt2'] = '#9AA3B0'
+        light['amber'] = '#FFD24D'
+        light.pop('amber-ink', None)
+        light['on-teal'] = light['teal']
+        found = '\n'.join(contrast_findings({**registry, 'weak': weak}, ['weak']))
+        self.assertIn('weak/light: txt2 #9AA3B0 on void', found)
+        self.assertIn('amber #FFD24D as text', found)
+        self.assertIn('add amber-ink as its text shade', found)
+        self.assertIn('on-teal', found)
+        source = (ASSETS / 'sources/starter.html').read_text(encoding='utf-8')
+        warnings = lint(source, {'palette': 'weak', 'palettes': {'weak': weak}})
+        self.assertTrue(any(w.startswith('Contrast: weak/light: txt2') for w in warnings))
+    def test_audience_copy_leaves_out_internal_fonts_unless_kept(self):
+        source = (ASSETS / 'sources/starter.html').read_text(encoding='utf-8')
+        internal, shared_face = '@font-face{font-family:"Sample"', '@font-face{font-family:"Sample Open"'
+        with sample_design():
+            full = build(source, {'palette': 'sample'})
+            self.assertEqual((full.count(internal), full.count(shared_face)), (1, 1))
+            shared = build(source, {'palette': 'sample'}, audience=True)
+            self.assertEqual((shared.count(internal), shared.count(shared_face)), (0, 1))
+            self.assertIn('--disp:"Sample","Sample Open",\'Archivo\'', shared)
+            kept = build(source, {'palette': 'sample'}, audience=True, keep_internal_fonts=True)
+            self.assertEqual(kept.count(internal), 1)
+            self.assertEqual(internal_fonts(['sample']), ['Sample-Regular.otf'])
+        self.assertEqual(internal_fonts(['base']), [])
 
 if __name__ == '__main__':
     unittest.main()

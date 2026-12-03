@@ -15,6 +15,6 @@ python3 <skill-dir>/scripts/compare_deck.py deck-design-comparison.html
 
 The viewer displays the deck's `deck-config.title` under **Current deck**. Set `title` to the storyboard title when building a new story. Design names and appearances come from the deck's registry, including custom palettes. Story text stays in the language of the supplied deck. Embed story assets as data URLs so every preview works offline.
 
-Use `compare_deck.py` for a comparison with artwork for every selected design. A standalone HTML opened in the viewer supplies only the artwork packaged with that deck. Rebuild decks from before design artwork was scoped with `compare_deck.py` to enable standalone downloads.
+Use `compare_deck.py` for a comparison with artwork for every selected design. A standalone deck built with `--all-design-assets` also carries every design’s fonts and artwork and can switch them with C. Rebuild decks from before design artwork was scoped with `compare_deck.py` to enable standalone downloads.
 
 Check a title, a built frame, and a camera transition in the viewer. Verify that changing design or appearance keeps the position, that both panes advance from either preview, and that the exported HTML opens independently. Use the full screenshot workflow in [SKILL.md](SKILL.md) when creating a new story.

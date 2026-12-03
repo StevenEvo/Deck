@@ -71,3 +71,55 @@ html.print #viewport{display:block;overflow:visible}
 html.print .frame{width:1600px;height:900px;overflow:hidden}
 html.print #stage .frame>.in{opacity:1!important}
 html.print .cd-nav,html.print .cd-help,html.print .cd-goto{display:none!important}
+/* Opening: keep the stage dark until the fonts are decoded (runtime fontsReady, capped). */
+html.cd-wait #stage{visibility:hidden}
+/* Grain fades rather than being destroyed for each flight, so landing does not re-raster its noise layer. */
+.cd-grain,.grain{transition:opacity .6s}
+/* Reduced motion: the camera move becomes the short dissolve it was meant to be, builds fade without moving. */
+html.reduce #stage.cut{animation-duration:.42s!important}
+html.reduce *,html.reduce *::before,html.reduce *::after{transition-property:opacity,color,background-color,border-color,fill,stroke,fill-opacity,stroke-opacity!important;transition-duration:.2s!important}
+html.static *,html.static *::before,html.static *::after{transition-duration:0s!important}
+/* Theme/palette crossfade (runtime fade): the new look settles at once under the view transition. */
+html.cd-switch *,html.cd-switch *::before,html.cd-switch *::after{transition:none!important}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.45s}
+/* First-frame hint in audience copies (runtime bind). */
+.cd-hint{position:fixed;left:50%;bottom:72px;transform:translate(-50%,8px);z-index:60;pointer-events:none;
+  padding:9px 18px;border-radius:999px;border:1px solid var(--line2);background:color-mix(in srgb,var(--panel) 88%,transparent);
+  color:var(--txt2);font:500 12.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;
+  opacity:0;transition:opacity .5s var(--e-out),transform .5s var(--e-out)}
+.cd-hint.on{opacity:1;transform:translate(-50%,0)}
+html.reduce .cd-hint{transform:translate(-50%,0)}
+/* Overview keyboard focus (runtime overviewKey): the world is scaled to about a tenth, so the ring is drawn thick. */
+#stage.overview .frame:focus{outline:none}
+#stage.overview .frame:focus-visible{outline:26px solid var(--accent,#38E5CE);outline-offset:30px}
+/* Lighter world rendering during camera moves.
+   Chromium rasters a will-change layer at full size at any scale, so a zoomed-out move over the whole world ran out
+   of GPU tiles. There the world gets no hint; the frame being left and the frame being entered are lifted instead.
+   Firefox keeps the world hint: it repaints without it. (-webkit-app-region is Chromium's own.) */
+@supports (-webkit-app-region: drag){
+  #stage.flying #world{will-change:auto}
+  #stage.flying .frame.cd-lift{will-change:transform}
+}
+.cd-auras{position:absolute;pointer-events:none;transition:opacity 2s}
+html.light .cd-auras{opacity:.6}
+html.print .cd-auras{display:none!important}
+/* the dot field fades out while the camera moves and back in when it rests */
+#stage.flying .cd-dots{opacity:0;transition:opacity .25s var(--e-out)}
+/* finale thread: a wide translucent stroke instead of a drop-shadow filter over a world-sized path */
+#stage.lightsout .cd-thread path:not(.glow){filter:none}
+#stage.lightsout .cd-thread path.glow{opacity:.18;stroke:var(--teal);stroke-width:46;stroke-linecap:round;filter:none}
+html.light #stage.lightsout .cd-thread path.glow{opacity:.12}
+/* Finale: the frames' looping animations and finale styling start when the camera lands, not during the flight
+   over the whole world, where every animated frame would be re-rendered at each step of the move. */
+#stage.lightsout.flying .frame *{animation-play-state:paused!important}
+#stage.lightsout.flying .frame{transition:none}
+/* Act change: the act card fades on its own layer, and the letterbox bars grow by transform instead of height. */
+#stage.act .cd-actcard{will-change:opacity}
+.cd-letterbox::before,.cd-letterbox::after{height:112px;transform:scaleY(0);transition:transform .55s var(--e-io)}
+#stage.act .cd-letterbox::before,#stage.act .cd-letterbox::after{transform:none}
+/* A fade wrapper without its own build reveals with the build group around it (the Venn's overlap labels at
+   build 2 sat in such wrappers and never appeared). A wrapper with its own data-step keeps its own timing. */
+[data-step].on > .op:not([data-step]){opacity:1;transition:opacity .9s var(--e-out) calc(var(--arrive) + var(--d,0ms))}
+/* Venn overlap sublines: 10.5 px like the newer Venn component, instead of heritage's 8.5 px (too small to read),
+   tracked tighter so the longer ones stay inside the narrow overlaps. */
+.vi2{font-size:10.5px;letter-spacing:-.06em}

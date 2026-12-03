@@ -82,6 +82,7 @@
     const appearance = mode(pane);
     const origin = String(story.config.designSourceId || story.config.id || 'deck');
     const config = {...story.config, designSourceId: origin, id: origin + '-' + palette, palette, mode: appearance};
+    delete config.allDesignAssets;
     const root = '<html lang="en" data-palette="' + palette + '" data-palette-treatment="' +
       (['heritage', 'solid', 'gradient'].includes(story.designs.get(palette).treatment) ? story.designs.get(palette).treatment : 'solid') +
       '"' + (appearance === 'light' ? ' class="light"' : '') + '>';

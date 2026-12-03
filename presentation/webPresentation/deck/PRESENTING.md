@@ -16,6 +16,16 @@ Place notes directly inside their frame, outside `.in`:
 
 `P` opens the presenter with current/next previews, notes, a timer and an outline. A frame's optional `data-minutes` enables pace guidance. Treat proposed timings as estimates. `talk.minutes` supplies a total when per-frame timing is absent.
 
+## Sharing the deck
+
+The built file is the presenter's copy: view-source shows every note and the `talk` records. For anything that leaves the presenter's hands, build an audience copy:
+
+```
+python3 <skill-dir>/scripts/build_deck.py source.html slug-audience.html --config config.json --audience
+```
+
+It removes `aside.notes`, `data-cue` attributes, HTML comments inside frames and the whole `talk` object, and hides the presenter view (`P`). Design fonts licensed for internal use (manifest `license: internal`, or no licence given) are left out, so text uses the bundled open fonts; add `--keep-internal-fonts` only when every recipient is inside the organisation. It also shows a first-frame hint ("Press Space or → to continue", or "Swipe or tap" on touch screens) after 8 seconds on the title, or at once on a scroll, for people who open the file on their own; the presenter file never shows it. Q&A backup frames stay, because they are slides. Before writing, it checks that no note or talk sentence survives in an attribute, a comment or the config, and stops with the offending text if one does; reword the attribute or move the sentence.
+
 ## Q&A backup slides
 
 Place backup frames after the main story and give each a unique `id`.
@@ -32,10 +42,10 @@ Jumps, returns and steps inside a backup use immediate cuts. The arrows stay wit
 
 ## Supporting facts
 
-For factual or numerical claims that need source traceability, add `talk.facts`. These records display in the presenter's Facts tab; their presence does not establish that the claim is verified. Preserve the source, observation date and limitations.
+For factual or numerical claims that need source traceability, add `talk.facts`, one record per fact, with an optional short `id` such as `F1`. These records display in the presenter's Facts tab; their presence does not establish that the claim is verified. Preserve the source, observation date and limitations.
 
 ```json
-{"talk":{"facts":[{"claim":"A claim supported by the supplied source","value":"42",
+{"talk":{"facts":[{"id":"F1","claim":"A claim supported by the supplied source","value":"42",
  "source":"Source URL or document and location","date":"YYYY-MM-DD","quote":"Short supporting excerpt"}],
  "qa":[{"question":"Likely audience question","answer":"Supported answer"}],
  "prep":["Check the demo before presenting."],"sources":["Source URL or file"]}}
@@ -63,13 +73,23 @@ their original behavior.
 
 - `O`: inspect the whole world and choose a frame.
 - `C`: cycle all bundled and custom palettes. `T` switches light/dark independently. Presenter previews follow both choices.
-- `?print`: one final build per frame. `?print=steps`: every build. Use the browser's print dialog for PDF.
-- `?motion=0`: reduced motion. `prefers-reduced-motion` is also respected.
+- `?print`: one final build per frame. `?print=steps`: every build. For a PDF, use the exporter below rather than the print dialog.
+- `?motion=0`: reduced motion. Camera moves become a short dissolve and builds fade in place. `prefers-reduced-motion` is also respected, including changes while the deck is open.
 - `?embed&static=1&palette=epam-ai&theme=light#slide=3&step=2`: deterministic preview.
 
-Check keyboard navigation, both themes, the finale and presenter synchronization. Printing and static previews show content without camera travel; evaluate the live `glide` and `swoop` transitions separately.
+Check keyboard navigation, both themes, the finale and presenter synchronization. The presenter shows “link lost” when the main window stops answering for three seconds, and then drives its own previews. Printing and static previews show content without camera travel; evaluate the live `glide` and `swoop` transitions separately.
 
 `scripts/shoot.js --modes` also checks returning from overview to the finale via
 both O and Escape, keyboard theme activation without slide navigation, and
 keyboard activation of the presenter timer. New controls are compact circles
 on the right edge; the P button opens notes without covering the minimap.
+
+### PDF
+
+From a directory with `playwright-core` (SKILL.md, Self-check):
+
+```
+node <skill-dir>/scripts/export_pdf.js slug-audience.html slug.pdf [--steps] [--theme dark|light] [--palette <id>]
+```
+
+One 1600×900 page per frame at its last build, or per build with `--steps`, from the deck's own print layout, so text stays searchable and selectable. Speaker notes never print. Export from the audience copy so the PDF and the shared HTML match, and export last, after the final edit, so it is never stale.

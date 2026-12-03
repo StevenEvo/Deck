@@ -14,7 +14,9 @@ import math
 from mimetypes import guess_type
 from pathlib import Path
 import re
-from palettes import bridge_css, load_registry, palette_css
+import sys
+import unicodedata
+from palettes import bridge_css, contrast_findings, load_registry, palette_css
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 
@@ -44,7 +46,14 @@ def design_font_name(family):
     return f'"{family}"'
 
 
-def design_artifact_styles(designs):
+def internal_fonts(designs):
+    """Font files licensed for use inside the organisation only (manifest `license: internal`, or no licence)."""
+    manifest = json.loads((ASSETS / 'design-artifacts' / 'manifest.json').read_text(encoding='utf-8'))
+    return sorted({font['file'].split('/')[-1] for design in designs for font in manifest.get(design, {}).get('fonts', [])
+                   if font.get('license', 'internal') != 'open'})
+
+
+def design_artifact_styles(designs, drop_internal_fonts=False):
     directory = (ASSETS / 'design-artifacts').resolve()
     manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
     styles = []
@@ -59,6 +68,10 @@ def design_artifact_styles(designs):
                 raise ValueError(f'Invalid design asset role: {name!r}')
             properties.append(f'--design-{name}:{design_asset_url(directory, filename, "image/")}')
         for font in entry.get('fonts', []):
+            if font.get('license', 'internal') not in ('open', 'internal'):
+                raise ValueError(f'Font licence must be open or internal: {font["file"]}')
+            if drop_internal_fonts and font.get('license', 'internal') != 'open':
+                continue  # the family stays in the stack; the browser falls back to the bundled open fonts
             family = design_font_name(font['family'])
             weight, style = font['weight'], font['style']
             if type(weight) is not int or not 1 <= weight <= 1000 or style not in ('normal', 'italic'):
@@ -72,6 +85,16 @@ def design_artifact_styles(designs):
             family_list = ','.join(map(design_font_name, stack))
             properties.append(f"--disp:{family_list},'Archivo',system-ui,sans-serif")
             rules.append(f'{selector} svg[font-family="Archivo,sans-serif"]{{font-family:var(--disp)}}')
+        headings = entry.get('headingFontStack', [])
+        if headings:
+            family_list = ','.join(map(design_font_name, headings))
+            rules.append(f'{selector} :is(h1,h2,h3,h4,h5,h6,.cd-actcard .t)'
+                         f'{{font-family:{family_list},var(--disp)}}')
+        if 'title-logo' in files:
+            rules.append(f'{selector} [data-design-title-mark]{{'
+                         'padding:6px;border-radius:8px;'
+                         'background:var(--design-title-logo) center/contain no-repeat content-box padding-box '
+                         'var(--logo-surface,transparent)}')
         if 'hud-mark' in files:
             properties.extend(('--design-hud-width:22px', '--design-hud-gap:8px'))
         if properties:
@@ -198,6 +221,291 @@ def _float(value, name):
         return float(value)
     except (TypeError, ValueError):
         raise ValueError(f"{name} must be a number, got {value!r}") from None
+
+
+VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+# Components that add builds at runtime from their JSON data; their frames skip the static build checks.
+RUNTIME_STEP_COMPONENTS = re.compile(r'class="[^"]*\bcd-(?:network|gauge|bars|track|pipeline|diagram|line|waffle|timeline|waterfall)\b')
+
+
+def step_set(spec):
+    """Parse a data-hl spec like the runtime: "2", "1,3", "2-4", "2+"; returns (test, max)."""
+    tests, top = [], 0
+    for part in re.split(r"[\s,]+", str(spec).strip()):
+        if m := re.fullmatch(r"(\d+)\+", part):
+            a = int(m[1]); tests.append(lambda s, a=a: s >= a); top = max(top, a)
+        elif m := re.fullmatch(r"(\d+)-(\d+)", part):
+            a, b = int(m[1]), int(m[2]); tests.append(lambda s, a=a, b=b: a <= s <= b); top = max(top, b)
+        elif re.fullmatch(r"\d+", part):
+            a = int(part); tests.append(lambda s, a=a: s == a); top = max(top, a)
+    return (lambda s: any(t(s) for t in tests)), top
+
+
+class FrameScan(HTMLParser):
+    """What one frame reveals at each build, as far as the authored markup says."""
+    def __init__(self, markup: str):
+        super().__init__()
+        self.reveals, self.hides, self.focus, self.hls, self.beats = set(), set(), set(), [], []
+        self.headline = self.takeaway = None
+        self._stack, self._capture, self._aside, self._beat = [], None, None, 0
+        self.feed(markup)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        classes = (a.get("class") or "").split()
+        depth = len(self._stack)
+        if self._aside is not None and depth == self._aside + 1 and "transition" not in classes:
+            beat = a.get("data-beat")
+            step = int(beat) if beat is not None and beat.strip().isdigit() else self._beat
+            self.beats.append(step); self._beat = step + 1
+        if tag == "aside" and "notes" in classes:
+            self._aside = depth
+        if self._aside is None:
+            if (s := a.get("data-step")) is not None and s.strip().isdigit():
+                self.reveals.add(int(s))
+                if (u := a.get("data-until")) is not None and u.strip().isdigit():
+                    self.hides.add(int(u) + 1)
+            if "data-hl" in a:
+                self.hls.append(step_set(a["data-hl"]))
+            if tag == "pre" and "code" in classes and "data-lines" in a:
+                try:
+                    lines = json.loads(a["data-lines"])
+                except ValueError:
+                    lines = {}
+                for key in lines if isinstance(lines, dict) else []:
+                    if str(key).isdigit():
+                        self.hls.append(step_set(key))
+            if "data-focus" in a:
+                owner = next((st for _, st in reversed(self._stack) if st is not None), 0)
+                self.focus.add(owner)
+            if self._capture is None:
+                if self.headline is None and (tag in ("h1", "h2") or {"h", "mega", "bigquote"} & set(classes)):
+                    self._capture = ["headline", depth, []]
+                elif self.takeaway is None and "take" in classes:
+                    self._capture = ["takeaway", depth, []]
+        if tag not in VOID_TAGS:
+            step = a.get("data-step")
+            self._stack.append((tag, int(step) if step is not None and step.strip().isdigit() else None))
+
+    def handle_endtag(self, tag):
+        for i in range(len(self._stack) - 1, -1, -1):
+            if self._stack[i][0] == tag:
+                del self._stack[i:]
+                break
+        depth = len(self._stack)
+        if self._aside is not None and depth <= self._aside:
+            self._aside = None
+        if self._capture and depth <= self._capture[1]:
+            text = " ".join("".join(self._capture[2]).split())
+            setattr(self, self._capture[0], text)
+            self._capture = None
+
+    def handle_data(self, data):
+        if self._capture:
+            self._capture[2].append(data)
+
+
+def words(text: str) -> int:
+    return len(re.findall(r"[\w’'%€$£.,-]*\w[\w’'%€$£.,-]*", text))
+
+
+class TitleScan(HTMLParser):
+    """Text and font-size override of a frame's big tracking-in title (.p-gov or .pt-horizon .mega)."""
+    def __init__(self, markup: str):
+        super().__init__()
+        self.text, self.size, self._depth, self._stack = None, None, None, []
+        self.feed(markup)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if self._depth is not None:
+            if tag == "br":
+                self._parts.append("\n")
+        elif self.text is None and {"p-gov", "mega"} & set((a.get("class") or "").split()):
+            self._depth, self._parts = len(self._stack), []
+            fs = re.search(r"--fs\s*:\s*([\d.]+)px", a.get("style") or "")
+            self.size = float(fs.group(1)) if fs else None
+        if tag not in VOID_TAGS:
+            self._stack.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in VOID_TAGS:
+            return
+        for i in range(len(self._stack) - 1, -1, -1):
+            if self._stack[i] == tag:
+                del self._stack[i:]
+                break
+        if self._depth is not None and len(self._stack) <= self._depth:
+            self.text, self._depth = "".join(self._parts), None
+
+    def handle_data(self, data):
+        if self._depth is not None:
+            self._parts.append(data)
+
+
+TITLE_BOX, TITLE_SIZE, TITLE_MIN = 1598, 148, 0.35  # title row width and size in frame px; the runtime's TRACK_MIN
+
+
+def title_lines(text: str, size: float, design: str) -> int:
+    """Lines the runtime would wrap a frame title into at `size` px, from measured glyph widths (assets/title-metrics.json)."""
+    metrics = json.loads((ASSETS / "title-metrics.json").read_text(encoding="utf-8"))
+    table = metrics["designs"].get(design) or metrics["designs"]["base"]
+    widths = dict(zip(metrics["chars"], table))
+    fallback = sum(table[:26]) / 26
+
+    def width(s):
+        em = 0
+        for ch in s.upper():
+            if ch not in widths:
+                ch = unicodedata.normalize("NFKD", ch)[:1] or ch
+            em += widths.get(ch, fallback)
+        return em / 1000 * size
+
+    lines = 0
+    for segment in text.split("\n"):  # authored <br> breaks
+        words_ = segment.split()
+        if not words_:
+            continue
+        line, lines = words_[0], lines + 1
+        for word in words_[1:]:
+            if width(f"{line} {word}") > TITLE_BOX:
+                line, lines = word, lines + 1
+            else:
+                line = f"{line} {word}"
+    return max(lines, 1)
+
+
+def frame_facts(attrs: dict, frame: str) -> dict:
+    """Builds of one frame as the runtime counts them, from its authored markup."""
+    scan = FrameScan(frame)
+    try:
+        raw = json.loads(attrs["data-cams"]) if "data-cams" in attrs else None
+    except ValueError:
+        raw = None
+    cams = dict(enumerate(raw)) if isinstance(raw, list) else (
+        {int(k): v for k, v in raw.items() if str(k).isdigit()} if isinstance(raw, dict) else {})
+    cams = {k: v for k, v in cams.items() if v is not None}
+    moved = {k for k, v in cams.items() if not (isinstance(v, list) and v[:3] == [0, 0, 1])}
+    authored = max([0, *scan.reveals, *(top for _, top in scan.hls), *moved])
+    declared = attrs.get("data-steps")
+    declared = int(declared) if declared is not None and declared.strip().isdigit() else None
+    return {"scan": scan, "raw": raw, "cams": cams, "authored": authored, "declared": declared,
+            "steps": authored if declared is None else declared,
+            "dynamic": bool(RUNTIME_STEP_COMPONENTS.search(frame))}
+
+
+def outline(source: str, override: dict | None = None) -> str:
+    """One row per frame: number, act, archetype, headline, builds and minutes, as the presenter numbers them."""
+    info = SourceInfo(source)
+    config = read_config(source, info, override)
+    acts = config.get("acts") or []
+    rows, main, backups = [], 0, 0
+    for attrs, frame in zip(info.frames, re.findall(r"<section\b.*?</section>", source, re.S)):
+        facts = frame_facts(attrs, frame)
+        if "data-backup" in attrs:
+            backups += 1; number = f"B{backups}"
+        else:
+            main += 1; number = f"{main:02d}"
+        act = int(attrs.get("data-act", 0) or 0)
+        entry = acts[act] if 0 <= act < len(acts) and isinstance(acts[act], dict) else {}
+        act_name = " · ".join(x for x in (entry.get("k"), entry.get("t")) if x) or str(act)
+        kind = " ".join(c for c in attrs.get("class", "").split() if c not in ("frame", "deck-modern")) or "-"
+        # data-finale adds the world shot as one more build; a "world" camera makes an existing build the finale
+        total = facts["steps"] + (1 if "data-finale" in attrs else 0)
+        builds = str(total) + ("+?" if facts["dynamic"] and facts["declared"] is None else "")
+        if "data-finale" in attrs or "world" in facts["cams"].values():
+            builds += " (finale)"
+        headline = attrs.get("data-title") or facts["scan"].headline or ""
+        rows.append((number, act_name, kind, headline[:60], builds, attrs.get("data-minutes", "")))
+    head = ("#", "Act", "Archetype", "Headline", "Builds", "Min")
+    widths = [max(len(str(r[i])) for r in [head, *rows]) for i in range(len(head))]
+    line = lambda r: "  ".join(str(v).ljust(w) for v, w in zip(r, widths)).rstrip()
+    total = sum(float(r[5]) for r in rows if re.fullmatch(r"\d+(\.\d+)?", r[5] or "") and not r[0].startswith("B"))
+    positions = sum(int(re.match(r"\d+", r[4])[0]) for r in rows) + len(rows)
+    foot = f"{main} main frame{'s' if main != 1 else ''}" + (f", {backups} Q&A backup{'s' if backups != 1 else ''}" if backups else "") + \
+        f", {positions} positions (frame × build)" + (f", {total:g} min planned" if total else "")
+    return "\n".join([line(head), line(tuple("-" * w for w in widths)), *map(line, rows), "", foot])
+
+
+def lint(source: str, override: dict | None = None) -> list[str]:
+    """Warnings about the frame and build contract: authored builds, cameras, notes, timing and copy length."""
+    info = SourceInfo(source)
+    config = read_config(source, info, override)
+    markup = re.findall(r"<section\b.*?</section>", source, re.S)
+    warnings, main = [], []
+    backups = 0
+    design = config.get("palette") or "base"
+    for attrs, frame in zip(info.frames, markup):
+        backup = "data-backup" in attrs
+        backups += backup
+        number = f"B{backups}" if backup else f"{len(main) + 1:02d}"
+        facts = frame_facts(attrs, frame)
+        scan, raw, cams, authored, declared, steps, dynamic = (facts[k] for k in
+            ("scan", "raw", "cams", "authored", "declared", "steps", "dynamic"))
+        title = attrs.get("data-title") or scan.headline or ""
+        label = f"Frame {number}" + (f" ({title[:40]})" if title else "")
+        if declared is not None and authored > declared:
+            warnings.append(f"{label}: builds up to {authored} are authored but data-steps is {declared}, "
+                            f"so build {declared + 1}{'–' + str(authored) if authored > declared + 1 else ''} never shows")
+        if not dynamic:
+            def cam(k):
+                return json.dumps(cams.get(k, [0, 0, 1]))
+            dead = [k for k in range(1, steps + 1)
+                    if k not in scan.reveals and k not in scan.hides and k not in scan.focus
+                    and not any(test(k) != test(k - 1) for test, _ in scan.hls) and cam(k) == cam(k - 1)]
+            if dead:
+                warnings.append(f"{label}: build {', '.join(map(str, dead))} changes nothing on screen "
+                                f"(no data-step, data-hl, focus or camera change)")
+        if isinstance(raw, list) and len(raw) > steps + 1:
+            warnings.append(f"{label}: data-cams has {len(raw)} entries but the frame has {steps + 1} positions (0–{steps})")
+        elif cams and max(cams) > steps:
+            warnings.append(f"{label}: data-cams sets build {max(cams)} but the last build is {steps}")
+        late = sorted({b for b in scan.beats if b > steps})
+        if late:
+            warnings.append(f"{label}: notes for build {', '.join(map(str, late))} but the last build is {steps}")
+        classes = attrs.get("class", "").split()
+        cover = backup or not main or {"a-title"} & set(classes) or any(c.startswith("pt-") for c in classes) or "data-finale" in attrs
+        if scan.headline and not cover and not 4 <= words(scan.headline) <= 10:
+            warnings.append(f"{label}: headline has {words(scan.headline)} words; aim for 4–10 (STORY.md)")
+        if {"a-title"} & set(classes) or "pt-horizon" in classes:
+            big = TitleScan(frame)
+            fs = re.search(r"--fs\s*:\s*([\d.]+)px", attrs.get("style") or "")
+            size = big.size or (float(fs.group(1)) if fs else TITLE_SIZE)
+            if big.text and big.text.strip() and title_lines(big.text, size * TITLE_MIN, design) > 2:
+                shown = " ".join(big.text.split())
+                warnings.append(f"{label}: title “{shown[:60]}{'…' if len(shown) > 60 else ''}” needs three lines even at "
+                                f"its smallest size in the {design} design and runs into the subtitle; shorten it")
+        if scan.takeaway and not 8 <= words(scan.takeaway) <= 16:
+            warnings.append(f"{label}: takeaway has {words(scan.takeaway)} words; aim for 8–16 (STORY.md)")
+        if not backup:
+            main.append((label, attrs, " ".join(c for c in classes if c not in ("frame", "deck-modern"))))
+    for (_, _, before), (label, _, kind) in zip(main, main[1:]):
+        if kind and kind == before:
+            warnings.append(f"{label}: same archetype as the frame before ({kind}); vary neighbouring frames")
+    acts = [a for a in config.get("acts") or [] if not (isinstance(a, dict) and
+            str(a.get("k", "")).strip().lower() in ("prologue", "epilogue"))]
+    if config.get("acts") and not 2 <= len(acts) <= 5:
+        warnings.append(f"The story has {len(acts)} act{'s' if len(acts) != 1 else ''} between Prologue and Epilogue; "
+                        "aim for 2–5 (STORY.md)")
+    timed = [attrs for _, attrs, _ in main if "data-minutes" in attrs]
+    if timed and len(timed) < len(main):
+        missing = [label.split(" (")[0].replace("Frame ", "") for label, attrs, _ in main if "data-minutes" not in attrs]
+        warnings.append(f"data-minutes is set on {len(timed)} of {len(main)} main frames; missing on {', '.join(missing)}")
+    talk = config.get("talk") if isinstance(config.get("talk"), dict) else {}
+    planned = talk.get("minutes")
+    if timed and len(timed) == len(main) and isinstance(planned, (int, float)) and planned > 0:
+        total = sum(float(attrs["data-minutes"]) for attrs in timed if re.fullmatch(r"\d+(\.\d+)?", attrs["data-minutes"].strip()))
+        if abs(total - planned) > planned * 0.1:
+            warnings.append(f"Frame minutes add up to {total:g} but talk.minutes is {planned:g}")
+    # Text contrast of the selected design and any deck-specific palettes (bundled ones are checked in tests).
+    try:
+        registry = load_registry(ASSETS / "palettes.json", config.get("palettes"))
+        ids = {config.get("palette", "base"), *(config.get("palettes") or {})} & set(registry)
+        if ids:
+            warnings += [f"Contrast: {line}" for line in contrast_findings(registry, sorted(ids))]
+    except (ValueError, TypeError):
+        pass  # an invalid registry is reported by build()
+    return warnings
 
 
 def read_config(source: str, info: SourceInfo, override: dict | None = None) -> dict:
@@ -403,7 +711,74 @@ def validate_matches(info) -> None:
             raise ValueError(f"data-match {name!r} cannot be used in a Q&A backup frame")
 
 
-def build(source: str, override: dict | None = None, *, comparison_designs=None) -> str:
+
+NOTES_BLOCK = re.compile(r"<aside\b[^>]*\bclass=(['\"])[^'\"]*\bnotes\b[^'\"]*\1[^>]*>.*?</aside>", re.S | re.I)
+COMMENT = re.compile(r"<!--.*?-->", re.S)
+CUE_ATTR = re.compile(r"\sdata-cue=(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I)
+
+
+def plain(markup: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", markup)).split())
+
+
+def audience_secrets(frames: list[str], config: dict) -> list[str]:
+    """Presenter-only text that must not survive in a shareable file: notes and the talk records."""
+    found = []
+    for frame in frames:
+        for block in NOTES_BLOCK.finditer(frame):
+            inner = re.sub(r"^<aside\b[^>]*>|</aside>$", "", block[0], flags=re.I)
+            found += [plain(part) for part in re.split(r"(?i)</?(?:p|div|li)\b[^>]*>", inner)]
+    talk = config.get("talk") if isinstance(config.get("talk"), dict) else {}
+
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            for item in value.values():
+                yield from strings(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from strings(item)
+    for item in talk.get("qa") or []:
+        if isinstance(item, dict):
+            found += [str(item.get(k, "")) for k in ("question", "q", "answer", "a")]
+    for item in talk.get("facts") or []:
+        if isinstance(item, dict):
+            found += [str(item.get(k, "")) for k in ("quote", "source")]
+    found += list(strings(talk.get("prep"))) + list(strings(talk.get("sources")))
+    # Short strings (a number, a name) appear legitimately on slides; check sentences only.
+    return sorted({" ".join(text.split()) for text in found if len(" ".join(text.split())) >= 24})
+
+
+def strip_private(frame: str) -> str:
+    return CUE_ATTR.sub("", COMMENT.sub("", NOTES_BLOCK.sub("", frame)))
+
+
+def audience_guard(document: str, secrets: list[str]) -> None:
+    """Refuse to write an audience file that still carries presenter material in a hidden place."""
+    body = document.split("<body>", 1)[1].split('<script type="application/json" id="deck-config">', 1)[0]
+    config_text = re.search(r'<script type="application/json" id="deck-config">(.*?)</script>', document, re.S)[1]
+    problems = []
+    if NOTES_BLOCK.search(body):
+        problems.append("speaker notes (aside.notes)")
+    if CUE_ATTR.search(body):
+        problems.append("data-cue attributes")
+    if COMMENT.search(body):
+        problems.append("HTML comments in the frames")
+    config = json.loads(config_text)
+    if "talk" in config:
+        problems.append("talk data in deck-config")
+    hidden = " ".join([json.dumps(config, ensure_ascii=False),
+                       *(html.unescape(v) for v in re.findall(r"\s[\w:.-]+=\"([^\"]*)\"", body)),
+                       *(html.unescape(v) for v in re.findall(r"\s[\w:.-]+='([^']*)'", body))])
+    hidden = " ".join(hidden.split())
+    problems += [f"presenter text in an attribute or the config: {text[:60]!r}" for text in secrets if text in hidden]
+    if problems:
+        raise ValueError("Audience build stopped; it would still contain " + "; ".join(problems))
+
+
+def build(source: str, override: dict | None = None, *, comparison_designs=None, audience: bool = False,
+          keep_internal_fonts: bool = False) -> str:
     source = expand_icons(source)
     info = SourceInfo(source)
     frames = re.findall(r"<section\b.*?</section>", source, re.S)
@@ -412,11 +787,18 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
     if any("frame" not in frame.get("class", "").split() for frame in info.frames):
         raise ValueError("Every top-level section must be a frame")
     config = read_config(source, info, override)
+    if audience:
+        secrets = audience_secrets(frames, config)
+        frames = [strip_private(frame) for frame in frames]
+        config.pop("talk", None)
+        config["audience"] = True
     palettes = load_registry(ASSETS / 'palettes.json', config.get('palettes'))
     if not isinstance(config['palette'], str) or config['palette'] not in palettes:
         raise ValueError('Unknown palette; choose ' + ', '.join(palettes))
     if 'mode' in config and config['mode'] not in ('dark', 'light'):
         raise ValueError('mode must be dark or light')
+    if type(config.get('allDesignAssets', False)) is not bool:
+        raise ValueError('allDesignAssets must be boolean')
     if config["transition"] not in TRANSITIONS:
         raise ValueError("transition must be one of " + ", ".join(TRANSITIONS))
     if "motion" in config and config["motion"] not in MOTION_STYLES:
@@ -454,8 +836,10 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
     config_text = json.dumps(config, ensure_ascii=False, indent=2).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     css = "\n".join(f'<style data-deck-style="{name}">\n{bridge_css(text) if name != "palettes" else text}\n</style>' for name, text in styles if text.strip())
     css += '\n<style data-deck-style="palette-tokens">\n' + palette_css(palettes) + '\n</style>'
-    artifact_designs = [config['palette']] if comparison_designs is None else comparison_designs
-    css = '\n'.join([css, *design_artifact_styles(artifact_designs)])
+    artifact_designs = comparison_designs
+    if artifact_designs is None:
+        artifact_designs = palettes if config.get('allDesignAssets') else [config['palette']]
+    css = '\n'.join([css, *design_artifact_styles(artifact_designs, audience and not keep_internal_fonts)])
     from palettes import HEX_ROLE, RGB_ROLE
     palette_data = json.dumps({'palettes': palettes, 'hexRoles': HEX_ROLE, 'rgbRoles': RGB_ROLE,
                                'artifactScope': 'design'}, ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
@@ -465,9 +849,9 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
     transition = html.escape(config["transition"], quote=True)
     runtime = (ASSETS / "palette-runtime.js").read_text(encoding="utf-8") + '\n' + (ASSETS / "runtime.js").read_text(encoding="utf-8")
     frames_html = "\n".join(frames)
-    return f'''<!doctype html>
+    document = f'''<!doctype html>
 <html lang="en" {palette_attrs}{mode_class}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title><meta name="generator" content="deck-heritage 2.5.0 (cinematic-deck 1.2 + HrashidSkills)">
+<title>{title}</title><meta name="generator" content="deck-heritage 2.6.0 (cinematic-deck 1.2 + HrashidSkills)">
 {css}
 </head><body><div id="viewport"><div id="stage" data-transition="{transition}"><div id="world">
 {frames_html}
@@ -477,25 +861,60 @@ def build(source: str, override: dict | None = None, *, comparison_designs=None)
 <script data-deck-preview="1">{runtime}</script>
 </body></html>
 '''
+    if audience:
+        audience_guard(document, secrets)
+    return document
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("output", type=Path, nargs="?", help="Built deck (not needed with --outline)")
     parser.add_argument("--config", type=Path, help="JSON configuration merged over source metadata")
     parser.add_argument("--palette", "--design", dest="palette", help="Design id (see apply_design.py --list-designs for bundled choices)")
+    parser.add_argument("--all-design-assets", action="store_true",
+                        help="Embed artwork and fonts for every design so C switches full designs")
+    parser.add_argument("--audience", action="store_true",
+                        help="Shareable file: drop speaker notes, cues and talk data (facts, Q&A, prep, sources) "
+                             "and the presenter view; stop if any of it would remain")
+    parser.add_argument("--keep-internal-fonts", action="store_true",
+                        help="With --audience: keep fonts licensed for internal use (every recipient is inside the organisation)")
+    parser.add_argument("--strict", action="store_true", help="Treat build-contract warnings as errors")
+    parser.add_argument("--outline", action="store_true",
+                        help="Print one row per frame (number, act, archetype, headline, builds, minutes) and exit")
     args = parser.parse_args()
+    if not args.outline and args.output is None:
+        parser.error("output is required unless --outline is given")
     try:
         config = json.loads(args.config.read_text(encoding="utf-8")) if args.config else {}
         if args.palette:
             config['palette'] = args.palette
-        result = build(args.source.read_text(encoding="utf-8"), config)
+        if args.all_design_assets:
+            config['allDesignAssets'] = True
+        source = args.source.read_text(encoding="utf-8")
+        if args.outline:
+            print(outline(source, config))
+            return
+        result = build(source, config, audience=args.audience, keep_internal_fonts=args.keep_internal_fonts)
+        warnings = lint(source, config)
     except (ValueError, OSError) as exc:
         parser.exit(1, f"build_deck: {exc}\n")
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    if warnings and args.strict:
+        parser.exit(1, f"build_deck: {len(warnings)} warning(s) with --strict; nothing written\n")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(result, encoding="utf-8")
-    print(f"Built {args.output} ({len(result.encode()):,} bytes)")
+    if args.audience:
+        info = SourceInfo(source)
+        merged = read_config(source, info, config)
+        designs = list(load_registry(ASSETS / "palettes.json", merged.get("palettes"))) if merged.get("allDesignAssets") else [merged["palette"]]
+        dropped = internal_fonts(designs)
+        if dropped and not args.keep_internal_fonts:
+            print(f"note: left out {len(dropped)} font file(s) licensed for internal use; text uses the bundled open fonts. "
+                  "Add --keep-internal-fonts only when every recipient is inside the organisation.", file=sys.stderr)
+    kind = "audience file" if args.audience else "presenter file"
+    print(f"Built {args.output} ({kind}, {len(result.encode()):,} bytes)")
 
 
 if __name__ == "__main__":

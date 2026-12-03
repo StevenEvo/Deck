@@ -1,6 +1,6 @@
 # Colors and themes
 
-The original color scheme remains the default `base` palette. Choose corporate colors independently of the light/dark appearance. Every built HTML embeds the registered color palettes and the assets for the design selected at build time.
+The original color scheme remains the default `base` palette. Choose corporate colors independently of the light/dark appearance. Every built HTML embeds the registered color palettes and the assets for the design selected at build time. Use `--all-design-assets` to package every design’s assets in the same HTML.
 
 | Palette id | Color treatment | Default appearance |
 |---|---|---|
@@ -26,6 +26,8 @@ Set `"palette":"epam-ai"` in `deck-config` or JSON config. Set `"mode":"dark"` s
 Example requests are “Use $deck with EPAM Official for this presentation” and “Compare EPAM AI with ONE AI on this story.” Use [COMPARE.md](COMPARE.md) to compare designs at the same frame, build and appearance. Within a standalone deck, C/T provide the same choices offline.
 
 In a generated deck, **C** or the palette button cycles palettes and displays the selected name, **T** switches light/dark, and `?palette=epam-ai&theme=light` forces a combination. Each choice is remembered per deck. Precedence: a valid URL choice, then saved browser choice, then config, then palette default appearance. Switching palettes keeps the current appearance, frame, step, camera and transition style. The default appearance applies when initially opening a deck without a mode override or saved choice. To force a newly selected author default for existing viewers, share the explicit palette URL.
+
+Both `C` and `T` crossfade the whole picture, instantly under reduced motion.
 
 Code can call `deck.setPalette('epam-ai')`, read `deck.palette()` and `deck.palettes`, or listen for `deckpalettechange` on `document`. Presenter previews receive the same palette and appearance; print/embed honor URL selections too.
 

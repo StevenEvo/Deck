@@ -21,17 +21,20 @@ CFG.transition=CFG.transition||(stageMeta&&stageMeta.dataset.transition)||'glide
 const WORLD=CFG.world||{};
 const PREVIEW=parent!==window?J($('#deck-preview')?.textContent,null):null;
 const Q=new URLSearchParams(PREVIEW?PREVIEW.query:location.search);
-const MODE=PREVIEW?'compare':Q.has('presenter')?'presenter':Q.has('print')?'print':Q.has('embed')?'embed':'show';
+const AUDIENCE=CFG.audience===true;
+const MODE=PREVIEW?'compare':Q.has('presenter')&&!AUDIENCE?'presenter':Q.has('print')?'print':Q.has('embed')?'embed':'show';
 const ID=String(CFG.id||'deck');
+const LINK=ID+'@'+location.pathname;
 const colors=createDeckPalettes(D,H,CFG,Q,ID,sync);
 if(CFG.brand&&CFG.brand.color)H.style.setProperty('--brand',CFG.brand.color);
 // CSSOM may insert spaces in inline styles; semantic tokens keep legacy accents
 // theme-aware without depending on the original attribute serialization.
 const legacyTokens={'#38e5ce':'teal','#13a393':'teal-d','#ff7a45':'ember','#ff4868':'red','#ffb547':'amber','#a98dff':'violet','#62a0ff':'blue','#40e391':'green','#ff5fa2':'pink','#d08cff':'orchid','#b6e35a':'lime','#8c8cff':'indigo','#4fd1e8':'cyan'};
 $$('[style]').forEach(e=>['--lit','--c'].forEach(p=>{const token=legacyTokens[e.style.getPropertyValue(p).trim().toLowerCase()];if(token)e.style.setProperty(p,'var(--'+token+')')}));
-const REDUCE=Q.get('motion')==='0'||(!Q.has('motion')&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+let REDUCE=Q.get('motion')==='0'||(!Q.has('motion')&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 const STATIC=MODE==='embed'||MODE==='print'||Q.get('static')==='1';
 if(REDUCE)H.classList.add('reduce');
+if(!Q.has('motion'))try{matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>{REDUCE=e.matches;H.classList.toggle('reduce',REDUCE);if(F.length&&stage)smil()})}catch(e){}
 if(STATIC)H.classList.add('static');
 if(MODE==='embed')H.classList.add('embed');
 const PALETTE=['blue','ember','teal','violet','pink','green','amber','cyan','indigo','red','lime','orchid'];
@@ -422,6 +425,77 @@ function helpers(root){
     pre.innerHTML=lines.map((l,k)=>`<span class="ln"${hl[k].length?` data-hl="${hl[k].join(',')}"`:''}>${l||' '}</span>`).join('')});
 }
 /* emitter waves: delay each chip by its distance to the emitter (needs layout) */
+/* data-fit: shrink an element's text until it fits its own box (give it a width and a height or max-height), down
+   to data-fit × its size (0.6 by default). Text that still does not fit is marked data-overflow for the checker. */
+function fitText(root){
+  $$('[data-fit]',root).forEach(el=>{
+    el.style.fontSize='';el.removeAttribute('data-overflow');
+    const fits=()=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1;
+    if(fits())return;
+    const base=parseFloat(getComputedStyle(el).fontSize),floor=clamp(parseFloat(el.dataset.fit)||.6,.3,1);
+    let lo=base*floor,hi=base;
+    el.style.fontSize=lo+'px';if(!fits()){el.setAttribute('data-overflow','');return}
+    for(let i=0;i<7;i++){const mid=(lo+hi)/2;el.style.fontSize=mid+'px';if(fits())lo=mid;else hi=mid}
+    el.style.fontSize=lo.toFixed(2)+'px';
+  });
+}
+/* Tracking-in titles (cd-track/track keyframes) animate letter-spacing from wide to tight, so a title that fits on one
+   line at rest wraps to two while the spacing is wide, then snaps back mid-reveal. Lock the rest-state line breaks:
+   measure at the keyframes' end spacing and put each line in its own unwrapping row. The rows sit in a centred flex
+   column, so a line that is wider than its box while the spacing is wide overflows evenly instead of jumping left.
+   Frame titles (shrink) that need more than one line first shrink to fit one, down to TRACK_FLOOR × their size, so a
+   long title does not grow down over the subtitle. One too long for that takes two lines, shrinking further (down to
+   TRACK_MIN) to stay within two; only past that does it take a third. data-fit, if set, owns the size instead. */
+const TRACKED='.p-gen,.p-gov,.pt-horizon .pre,.pt-horizon .mega',TRACK_END='.02em',TRACK_FLOOR=.6,TRACK_MIN=.35;
+function lineCuts(el){
+  const rg=D.createRange(),tw=D.createTreeWalker(el,NodeFilter.SHOW_TEXT),cuts=[];let top=null;
+  for(let n;(n=tw.nextNode());){const re=/\S+/g;let m;
+    while((m=re.exec(n.data))){rg.setStart(n,m.index);rg.setEnd(n,m.index+m[0].length);const b=rg.getClientRects()[0];if(!b)continue;
+      if(top!=null&&b.top>top+b.height/2)cuts.push([n,m.index]);top=b.top}}
+  return top==null?null:cuts;
+}
+/* largest size in [lo,hi] for which ok() holds, given ok() holds at lo; leaves it applied */
+function largestSize(el,lo,hi,ok){
+  for(let i=0;i<8;i++){const mid=(lo+hi)/2;el.style.fontSize=mid+'px';if(ok())lo=mid;else hi=mid}
+  el.style.fontSize=(lo*.995).toFixed(2)+'px';
+}
+function shrinkTitle(el){
+  const base=parseFloat(getComputedStyle(el).fontSize);
+  /* the text's own width, in the element's units (the camera scales the world), against the box less a pixel of slack */
+  const rr=D.createRange(),oneLine=()=>{el.style.whiteSpace='nowrap';rr.selectNodeContents(el);
+    const k=el.getBoundingClientRect().width/el.offsetWidth||1,w=rr.getBoundingClientRect().width/k;
+    el.style.removeProperty('white-space');return w<=el.clientWidth-1};
+  const twoLines=()=>(lineCuts(el)||[]).length<=1;
+  if(oneLine())return;
+  el.setAttribute('data-cd-fs','');
+  el.style.fontSize=base*TRACK_FLOOR+'px';
+  if(oneLine())return largestSize(el,base*TRACK_FLOOR,base,oneLine);
+  if(twoLines())return largestSize(el,base*TRACK_FLOOR,base,twoLines);
+  el.style.fontSize=base*TRACK_MIN+'px';
+  if(twoLines())return largestSize(el,base*TRACK_MIN,base*TRACK_FLOOR,twoLines);
+  /* too long even at the minimum: it stays there and wraps */
+}
+function lockLines(el,shrink){
+  const an=el.getAnimations?el.getAnimations():[];
+  if(an.some(a=>a.playState!=='finished'))return;/* mid-reveal: the current spacing is not the resting one; keep the lock */
+  $$('.cd-ln',el).forEach(s=>s.replaceWith(...s.childNodes));el.normalize();
+  ['display','flex-direction','align-items','white-space'].forEach(p=>el.style.removeProperty(p));
+  if(el.hasAttribute('data-cd-fs')){el.style.removeProperty('font-size');el.removeAttribute('data-cd-fs')}
+  const idle=!an.length;
+  if(idle){el.style.setProperty('animation','none','important');el.style.setProperty('letter-spacing',TRACK_END,'important')}
+  if(shrink&&!el.hasAttribute('data-fit')&&el.getClientRects().length)shrinkTitle(el);
+  const cuts=lineCuts(el);
+  if(idle){el.style.removeProperty('animation');el.style.removeProperty('letter-spacing')}
+  if(!cuts)return;/* not laid out (hidden) */
+  /* wrap from the last line up, so earlier cut points stay valid */
+  let end=D.createRange();end.selectNodeContents(el);end.collapse(false);
+  [...cuts.reverse(),[el,0]].forEach(([n,i])=>{const r=D.createRange();r.setStart(n,i);r.setEnd(end.endContainer,end.endOffset);
+    const s=D.createElement('span');s.className='cd-ln';s.appendChild(r.extractContents());
+    if(s.firstChild&&s.firstChild.nodeType===3)s.firstChild.data=s.firstChild.data.replace(/^\s+/,'');
+    r.insertNode(s);end=D.createRange();end.setStartBefore(s);end.collapse(true)});
+  Object.assign(el.style,{display:'flex',flexDirection:'column',alignItems:'center',whiteSpace:'nowrap'});
+}
+function lockTracked(root){$$(TRACKED,root).forEach(el=>lockLines(el,true))}
 function fieldWaves(root){
   $$('.field',root).forEach(fd=>{const host=fd.parentElement,em=host&&$('.emit',host);if(!em)return;
     const ex=em.offsetLeft+em.offsetWidth/2,ey=em.offsetTop+em.offsetHeight/2;
@@ -429,13 +503,15 @@ function fieldWaves(root){
       const cx=fd.offsetLeft+c.offsetLeft+c.offsetWidth/2,cy=fd.offsetTop+c.offsetTop+c.offsetHeight/2;
       c.style.setProperty('--w',Math.round(380+Math.hypot(cx-ex,cy-ey)*.95)+'ms')}})});
 }
+/* one malformed component marks itself and logs; it never stops the deck from starting */
+const safe=fn=>el=>{try{fn(el)}catch(err){el.setAttribute('data-error',String(err&&err.message||err));console.error('[deck] component failed',el,err)}};
 function components(root){
-  $$('.cd-network',root).forEach(C.network);$$('.cd-gauge',root).forEach(C.gauge);$$('.cd-bars',root).forEach(C.bars);
-  $$('.cd-track',root).forEach(C.track);$$('.cd-pipeline',root).forEach(C.pipeline);$$('.cd-diagram',root).forEach(C.diagram);
-  $$('.cd-line',root).forEach(C.line);$$('.cd-waffle',root).forEach(C.waffle);
-  $$('svg.cd-timeline',root).forEach(C.timeline);
-  $$('svg.cd-waterfall',root).forEach(C.waterfall);
-  helpers(root);
+  $$('.cd-network',root).forEach(safe(C.network));$$('.cd-gauge',root).forEach(safe(C.gauge));$$('.cd-bars',root).forEach(safe(C.bars));
+  $$('.cd-track',root).forEach(safe(C.track));$$('.cd-pipeline',root).forEach(safe(C.pipeline));$$('.cd-diagram',root).forEach(safe(C.diagram));
+  $$('.cd-line',root).forEach(safe(C.line));$$('.cd-waffle',root).forEach(safe(C.waffle));
+  $$('svg.cd-timeline',root).forEach(safe(C.timeline));
+  $$('svg.cd-waterfall',root).forEach(safe(C.waterfall));
+  try{helpers(root)}catch(err){console.error('[deck] helpers failed',err)}
 }
 
 /* ════ frames, notes, headlines ════ */
@@ -506,10 +582,23 @@ function threadPath(){if(WORLD.thread)return WORLD.thread;const c=centers();if(!
 function buildWorld(){
   const world=$('#world'),frag=D.createDocumentFragment(),{w,h}=WB;
   const dots=D.createElement('div');dots.className='cd-dots';dots.style.cssText=`left:-2400px;top:-2400px;width:${w+4800}px;height:${h+4800}px`;frag.appendChild(dots);
-  MAIN.forEach((f,i)=>{const a=D.createElement('div'),spec=(WORLD.auras||[])[i],size=spec?spec.size:1700;a.className='cd-aura';
-    const lit=spec?cvar(spec.color):f.el.style.getPropertyValue('--lit').trim();if(lit)a.style.setProperty('--c',lit);
-    if(spec){a.style.width=a.style.height=size+'px';a.style.background=`radial-gradient(closest-side,color-mix(in srgb,${lit} ${spec.alpha*100}%,transparent),transparent)`}
-    a.style.left=(f.x+FW/2-size/2)+'px';a.style.top=(f.y+FH/2-size/2)+'px';frag.appendChild(a)});
+  /* All frame auras on one low-resolution canvas, upscaled: soft glows survive the scaling, and a zoomed-out camera
+     move draws one small bitmap instead of a 1700 px gradient per frame. */
+  const auras=MAIN.map((f,i)=>{const spec=(WORLD.auras||[])[i];
+    return {x:f.x+FW/2,y:f.y+FH/2,size:spec?spec.size:1700,alpha:spec?spec.alpha:.08,color:spec?cvar(spec.color):f.el.style.getPropertyValue('--lit').trim()||'var(--accent)'}});
+  const pad=Math.max(...auras.map(a=>a.size))/2,K=8,cv=D.createElement('canvas');cv.className='cd-auras';
+  cv.style.cssText=`left:${-pad}px;top:${-pad}px;width:${w+2*pad}px;height:${h+2*pad}px`;
+  cv.width=Math.ceil((w+2*pad)/K);cv.height=Math.ceil((h+2*pad)/K);frag.appendChild(cv);
+  const paintAuras=()=>{const g=cv.getContext&&cv.getContext('2d');if(!g)return;g.clearRect(0,0,cv.width,cv.height);
+    const probe=D.createElement('i');probe.style.display='none';world.appendChild(probe);
+    auras.forEach(a=>{probe.style.color=a.color;const m=getComputedStyle(probe).color.match(/[\d.]+/g);if(!m)return;
+      const [r,gr,b]=m,cx=(a.x+pad)/K,cy=(a.y+pad)/K,rad=a.size/2/K,grad=g.createRadialGradient(cx,cy,0,cx,cy,rad);
+      grad.addColorStop(0,`rgba(${r},${gr},${b},${a.alpha})`);grad.addColorStop(1,`rgba(${r},${gr},${b},0)`);
+      g.fillStyle=grad;g.fillRect(cx-rad,cy-rad,rad*2,rad*2)});
+    probe.remove()};
+  /* palette tokens differ per design and appearance, so repaint when either changes */
+  requestAnimationFrame(paintAuras);
+  try{new MutationObserver(paintAuras).observe(H,{attributes:true,attributeFilter:['class','data-palette']})}catch(e){}
   const t=D.createElementNS(SVGNS,'svg');t.setAttribute('class','cd-thread');t.setAttribute('width',w+400);t.setAttribute('height',h+400);
   const d=esc(threadPath());t.innerHTML=`<path d="${d}"/><path class="glow" d="${d}"/>`;frag.appendChild(t);
   /* act labels above the first frame of each act; fit them to the room before the next label on the same row */
@@ -542,13 +631,13 @@ function buildChrome(){
 <button type="button" data-a="prev" aria-label="Previous (←)">&#8249;</button><button type="button" data-a="next" aria-label="Next (→)">&#8250;</button>
 <button type="button" data-a="overview" aria-label="Overview (O)" title="Overview (O)">&#9638;</button><button type="button" data-a="theme" aria-label="Light or dark (T)" title="Light / dark (T)">&#9681;</button>
 <button type="button" data-a="palette" aria-label="Color palette (C)" title="Color palette (C)">&#9672;</button>
-<button type="button" data-a="notes" aria-label="Presenter view (P)" title="Presenter view (P)">P</button><button type="button" data-a="help" aria-label="Keyboard shortcuts (?)" title="Shortcuts (?)">?</button></div>
+${AUDIENCE?'':'<button type="button" data-a="notes" aria-label="Presenter view (P)" title="Presenter view (P)">P</button>'}<button type="button" data-a="help" aria-label="Keyboard shortcuts (?)" title="Shortcuts (?)">?</button></div>
 ${MODE==='show'&&BACKUPS.length?'<button type="button" class="cd-return" aria-keyshortcuts="R" hidden>Return to talk (R)</button>':''}
 <div id="cd-blank"></div><div class="cd-goto" aria-hidden="true"></div><div class="cd-sr" aria-live="polite" id="cd-live"></div>
 <div class="cd-help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div><h2>Keyboard</h2><dl>
 <dt>→ ↓ Space PgDn Enter · click</dt><dd>next build / slide</dd><dt>← ↑ PgUp Backspace · right-click</dt><dd>previous</dd>
 <dt>Shift + → / ←</dt><dd>next / previous slide (skip builds)</dd><dt>Home · End</dt><dd>first · last</dd><dt>12 Enter</dt><dd>go to slide 12</dd>
-<dt>O · Esc</dt><dd>overview of the whole world (click a slide to jump)</dd><dt>P</dt><dd>presenter view: notes, timer, next slide</dd>
+<dt>O · Esc</dt><dd>overview of the whole world: click a slide, or arrows then Enter</dd>${AUDIENCE?'':'<dt>P</dt><dd>presenter view: notes, timer, next slide</dd>'}
 ${BACKUPS.length?'<dt>R</dt><dd>return to the saved build after Q&A</dd>':''}
 <dt>T</dt><dd>light / dark</dd><dt>C</dt><dd>next color palette</dd><dt>B or .</dt><dd>blank the screen</dd><dt>F</dt><dd>fullscreen</dd><dt>?</dt><dd>this help</dd></dl>
 <p>URL: #slide=N&amp;step=S · ?theme=light · ?palette=epam-ai · ?motion=0 · ?print · ?print=steps · ?presenter</p></div></div>`);
@@ -634,35 +723,49 @@ function camFor(k,st){
   to.drift=driftSpec(m.drift,STYLE&&STYLE.drift?STYLE.drift:0);
   return to;
 }
-function fly(to,dur,noDip){
+let flight=null;/* the move in progress: its path over time, so a new move can leave at the camera's current speed */
+function fly(to,dur,noDip,dive){
   cancelAnimationFrame(raf);stopDrift();
+  const t0=performance.now(),prev=flight&&t0<flight.end?flight:null;flight=null;
   const from=Object.assign({},cam,{r:cam.r||0}),tr=to.r||0,dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
   if(STATIC||(dist<1&&Math.abs(to.s-from.s)<.001&&Math.abs(tr-from.r)<.01)){apply({x:to.x,y:to.y,s:to.s,r:tr});settle();return 0}
   if(REDUCE){apply({x:to.x,y:to.y,s:to.s,r:tr});stage.classList.remove('cut');void stage.offsetWidth;stage.classList.add('cut');settle();return 260}
   const travel=dist>700&&!noDip;dur=to.dur||dur||(travel?2300:1150);
-  const lf=Math.log(from.s),lt=Math.log(to.s),ms=travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0,
-    ldip=to.surge?Math.log(to.surge):travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0,
+  /* dive: the scale at mid-flight, passed for long jumps so both ends of the move are in view */
+  const lf=Math.log(from.s),lt=Math.log(to.s),ms=dive||(travel?Math.max(.15,Math.min(.58,1500/(dist+1800))):0),
+    ldip=to.surge?Math.log(to.surge):dive||travel?Math.min(0,Math.log(ms)-(lf+lt)/2):0,
     fn=to.ease||ease,arc=to.arc||0,bulge=arc*(dist<1?90:Math.min(520,Math.max(120,dist*.22))),
     nx=dist<1?0:-dy/dist,ny=dist<1?-1:dx/dist,
     bank=(arc?-arc*2.2:0)+(STYLE&&STYLE.bank&&travel?STYLE.bank*Math.sign(dx||1)*Math.min(1,dist/2400):0)+(to.whip?7*Math.sign(dx||1):0)+(to.bank||0);
-  stage.classList.add('flying');stage.classList.remove('rest');const t0=performance.now();
-  const tick=now=>{const t=Math.min(1,(now-t0)/dur),e=fn(t),w=Math.sin(Math.PI*t);
-    apply({x:from.x+dx*e+nx*bulge*w,y:from.y+dy*e+ny*bulge*w,s:Math.exp(lf+(lt-lf)*e+ldip*w),r:from.r+(tr-from.r)*e+bank*w});
-    if(t<1)raf=requestAnimationFrame(tick);else{settle();startDrift(to,to.drift)}};
+  let at;
+  if(prev){
+    /* interrupted (a key pressed mid-flight): keep the current velocity and ease out into the new target, instead
+       of braking to a stop and starting over; at most 0.9 s, so a presenter racing ahead is never held back */
+    dur=Math.max(450,Math.min(dur,900));
+    const a=prev.at(t0),b=prev.at(t0-16),v={x:(a.x-b.x)/16*dur,y:(a.y-b.y)/16*dur,l:(a.l-b.l)/16*dur,r:(a.r-b.r)/16*dur};
+    at=now=>{const t=clamp((now-t0)/dur,0,1),t2=t*t,t3=t2*t,h00=2*t3-3*t2+1,h10=t3-2*t2+t,h01=3*t2-2*t3;
+      return {x:h00*from.x+h10*v.x+h01*to.x,y:h00*from.y+h10*v.y+h01*to.y,l:h00*lf+h10*v.l+h01*lt,r:h00*from.r+h10*v.r+h01*tr}};
+  }else at=now=>{const t=clamp((now-t0)/dur,0,1),e=fn(t),w=Math.sin(Math.PI*t);
+    return {x:from.x+dx*e+nx*bulge*w,y:from.y+dy*e+ny*bulge*w,l:lf+(lt-lf)*e+ldip*w,r:from.r+(tr-from.r)*e+bank*w}};
+  flight={at,end:t0+dur};
+  stage.classList.add('flying');stage.classList.remove('rest');
+  const tick=now=>{
+    if(now<t0+dur){const p=at(now);apply({x:p.x,y:p.y,s:Math.exp(p.l),r:p.r});raf=requestAnimationFrame(tick)}
+    else{flight=null;apply({x:to.x,y:to.y,s:to.s,r:tr});settle();startDrift(to,to.drift)}};
   raf=requestAnimationFrame(tick);return dur;
 }
-function settle(){stage.classList.remove('flying');if(!stage.classList.contains('lightsout')&&!stage.classList.contains('overview'))stage.classList.add('rest')}
+function settle(){stage.classList.remove('flying');$$('.frame.cd-lift').forEach(e=>e.classList.remove('cd-lift'));if(!stage.classList.contains('lightsout')&&!stage.classList.contains('overview'))stage.classList.add('rest')}
 function shot(k,st,dur,noDip,opts){
   clearTimeout(camT);const to=camFor(k,st);
   if(opts){if(!to.ease&&opts.ease)to.ease=opts.ease;if(opts.surge)to.surge=opts.surge;if(opts.whip)to.whip=true}stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));
-  const d=fly(to,dur,noDip);
+  const d=fly(to,dur,noDip,opts&&opts.dive);
   if(to.hold&&!STATIC)camT=setTimeout(()=>{fly(to.hold,1500);camT=setTimeout(()=>stage.classList.toggle('zoom',to.hold.s>1.02),1100)},d+to.hold.ms);
   return d;
 }
 const WBis=c=>c.s===WB.finale.s&&c.x===WB.finale.x;
 
 function cutShot(k,st,position){
-  cancelAnimationFrame(raf);stopDrift();
+  cancelAnimationFrame(raf);stopDrift();flight=null;
   clearTimeout(camT);
   clearTimeout(actT);
   clearTimeout(introT);
@@ -689,7 +792,7 @@ function fx(kind,dir,ms){
   stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris');void stage.offsetWidth;stage.classList.add('tr-'+kind);
   clearTimeout(fxT);fxT=setTimeout(()=>stage.classList.remove('tr-whip','tr-zoom','tr-wipe','tr-iris'),ms+80)}
 function jump(k,st){
-  cancelAnimationFrame(raf);stopDrift();const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));apply({x:to.x,y:to.y,s:to.s,r:to.r||0});settle();startDrift(to,to.drift)}
+  cancelAnimationFrame(raf);stopDrift();flight=null;const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));apply({x:to.x,y:to.y,s:to.s,r:to.r||0});settle();startDrift(to,to.drift)}
 function framePos(e,root){
   let x=0,y=0,n=e;while(n&&n!==root){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent}
   if(n===root)return {x,y,w:e.offsetWidth,h:e.offsetHeight};
@@ -700,7 +803,7 @@ function matchCut(prev,tgt,k,st){
   const name=matchNames(prev,tgt)[0],a=framePos(prev.match[name],prev.el),b=framePos(tgt.match[name],tgt.el);
   const ax=prev.x+a.x+a.w/2,ay=prev.y+a.y+a.h/2,bx=tgt.x+b.x+b.w/2,by=tgt.y+b.y+b.h/2;
   const s0=cam.s,s2=clamp(s0*Math.sqrt(a.w*a.h)/Math.max(1,Math.sqrt(b.w*b.h)),.45,2.4);
-  cancelAnimationFrame(raf);stopDrift();clearTimeout(camT);
+  cancelAnimationFrame(raf);stopDrift();flight=null;clearTimeout(camT);
   apply({x:bx-(ax-cam.x)*s0/s2,y:by-(ay-cam.y)*s0/s2,s:s2,r:cam.r||0});
   const to=camFor(k,st);stage.classList.toggle('zoom',to.s>1.02&&!WBis(to));return fly(to,1300,true)}
 
@@ -733,7 +836,7 @@ function counters(arrive,instant=STATIC){
     const to=+el.dataset.count;
     if(instant){cancelAnimationFrame(el._raf);el._done=true;el.textContent=fmt(to);return}
     if(el._done)return;el._done=true;
-    const dur=+el.dataset.dur||1400,t0=performance.now()+(+(el.dataset.delay||200))+arrive,lin=el.dataset.ease==='linear',scr=el.hasAttribute('data-scramble');
+    const dur=+el.dataset.dur||1400,t0=performance.now()+(+(el.dataset.delay||200))+arrive,lin=el.dataset.ease==='linear',scr=el.hasAttribute('data-scramble');el._until=t0+dur;/* read by scripts/check_deck.js to know when the count has landed */
     const tick=t=>{const p=Math.min(1,Math.max(0,(t-t0)/dur)),e=lin?p:1-Math.pow(1-p,3);
       el.textContent=(scr&&p>0&&p<.72)?fmt(Math.floor(Math.random()*Math.max(10,to*1.6))):fmt(to*e);if(p<1)el._raf=requestAnimationFrame(tick)};
     el.textContent=fmt(0);el._raf=requestAnimationFrame(tick)}));
@@ -816,11 +919,33 @@ function hud(){
 }
 let actT;
 function showAct(k){if(STATIC)return;clearTimeout(actT);const a=ACTS[k]||{};card.querySelector('.k').textContent=a.k||'';card.querySelector('.t').textContent=a.t||'';
-  stage.classList.remove('act');void card.offsetWidth;stage.classList.add('act');actT=setTimeout(()=>stage.classList.remove('act'),2250)}
+  stage.classList.remove('act');lockLines(card.querySelector('.t'));void card.offsetWidth;stage.classList.add('act');actT=setTimeout(()=>stage.classList.remove('act'),2250)}
+
+/* SMIL (diagram packets) ignores animation-play-state: run it only on the live frame */
+let SMIL=null;
+function smil(){
+  if(!SMIL)SMIL=$$('svg').filter(v=>!v.parentElement?.closest('svg')&&v.querySelector('animate,animateMotion,animateTransform,set'));
+  SMIL.forEach(v=>{const live=!REDUCE&&!STATIC&&!overview&&F[cur]&&F[cur].el.contains(v);
+    try{if(live)v.unpauseAnimations();else{v.pauseAnimations();if(REDUCE||STATIC)v.setCurrentTime(0)}}catch(e){}});
+}
+/* history.replaceState is rate-limited (Safari: 100 per 10 s): write at most every 300 ms, flush on leave */
+let hashT=0,hashLast=0;
+function writeHash(now){
+  const run=()=>{hashT=0;hashLast=Date.now();try{history.replaceState(null,'','#slide='+(cur+1)+'&step='+step+'&id='+encodeURIComponent(frameKey(F[cur])))}catch(e){}};
+  if(now){if(hashT){clearTimeout(hashT);run()}return}
+  if(hashT)return;const wait=300-(Date.now()-hashLast);if(wait<=0)run();else hashT=setTimeout(run,wait);
+}
+addEventListener('pagehide',()=>writeHash(true));
+function toast(t){const g=$('.cd-goto');if(!g)return;g.textContent=t;g.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>g.classList.remove('on'),2600)}
 
 /* ════ navigation ════ */
-let cur=0,step=0,arrT,introT,overview=false,returnPoint=null;
+let cur=0,step=0,introT,overview=false,returnPoint=null,opened=false;
+/* Each frame owns its --arrive. It is set when the frame activates and cleared on its next build, never on a
+   timer: a running CSS animation re-times when its animation-delay changes, so a reset mid-reveal made it jump. */
+const arriveAt=(f,ms)=>f.el.style.setProperty('--arrive',ms+'ms');
 function go(ni,nst,opt={}){
+  clearTimeout(introT);
+  if(!opened){opened=true;H.classList.remove('cd-wait')}
   ni=clamp(ni|0,0,F.length-1);nst=clamp(nst|0,0,F[ni].steps);
   const previous=F[cur],target=F[ni];
   const instant=Boolean(previous?.backup||target.backup);
@@ -831,7 +956,7 @@ function go(ni,nst,opt={}){
     returnPoint=null;
   }
   if(overview)setOverview(false,true);
-  const fwd=ni>cur||(ni===cur&&nst>step),change=ni!==cur||opt.force;
+  const fwd=ni>cur||(ni===cur&&nst>step),change=ni!==cur||opt.force||!F[ni].el.classList.contains('is-active');
   cur=ni;step=nst;const last=F[cur].cams[step]==='world';
   stage.classList.toggle('lightsout',last);stage.classList.toggle('on-title',target.el.matches('.a-title,:has(> .in .p-title)'));
   stage.classList.toggle('qa-cut',instant);
@@ -848,27 +973,41 @@ function go(ni,nst,opt={}){
       clearTimeout(trT);
       const cover=kind==='wipe'||kind==='iris';
       if(actChange&&!cover)showAct(target.act);
+      /* Frames get their own layer while the camera flies: the frame being left and the frame being entered, and in
+         an act change, which hangs at 0.4–1× for 3 s, every frame in view at its widest point (measured on a
+         3840×1600 and a Retina screen: 15–25 % fewer missing tiles than the two ends alone; lifting all frames was worse). */
+      $$('.frame.cd-lift').forEach(e=>e.classList.remove('cd-lift'));
+      if(actChange&&previous){
+        const mx=(previous.x+target.x)/2+FW/2,my=(previous.y+target.y)/2+FH/2,d=Math.hypot(previous.x-target.x,previous.y-target.y);
+        const sc=Math.max(.15,Math.min(.58,1500/(d+1800))),hw=FW/2/sc+FW/2,hh=FH/2/sc+FH/2;
+        MAIN.forEach(f=>{if(Math.abs(f.x+FW/2-mx)<hw&&Math.abs(f.y+FH/2-my)<hh)f.el.classList.add('cd-lift')});
+      }else{if(previous&&previous!==target)previous.el.classList.add('cd-lift');target.el.classList.add('cd-lift')}
+      /* a plain glide or swoop past a neighbour (digits, Home/End, a link, an overview pick) dives: zoom out until
+         both ends fit, longer for a longer jump; stepping to a neighbour, act changes and named transitions keep their own moves */
       const dir=Math.sign(target.x-previous.x)||1;
+      const to=camFor(cur,step),jx=Math.abs(to.x-cam.x),jy=Math.abs(to.y-cam.y);
+      const far=(kind==='glide'||kind==='swoop')&&!actChange&&previous&&cam.s>.5&&Math.abs(target.i-previous.i)>1&&Math.hypot(jx,jy)>FW*1.2;
+      const dive=far?clamp(Math.min(FW/(jx+FW*1.15),FH/(jy+FH*1.15)),.08,.6):0;
       if(kind==='match'){dur=matchCut(previous,target,cur,step)}
       else if(kind==='whip'){dur=shot(cur,step,actChange?2400:900,true,{ease:EASES.expoio,whip:true});fx('whip',dir,dur)}
       else if(kind==='zoom'){dur=shot(cur,step,actChange?3100:1700,true,{surge:2.6});fx('zoom',dir,dur)}
       else if(cover){dur=960;fx(kind,dir,dur);trT=setTimeout(()=>{jump(cur,step);if(actChange)showAct(target.act)},380)}
+      else if(far)dur=shot(cur,step,Math.round(clamp(1400+520*Math.log2(1/dive),1400,3200)),false,{dive});
       else dur=kind==='swoop'?shot(cur,step,actChange?3100:0):shot(cur,step,actChange?3100:1400,!actChange);
       arrive=STATIC?0:Math.round(dur*(actChange?.72:kind==='match'?.3:.6));
     }
-    stage.style.setProperty('--arrive',arrive+'ms');void tgt.offsetWidth;tgt.classList.add('is-active');
-    clearTimeout(arrT);arrT=setTimeout(()=>stage.style.setProperty('--arrive','0ms'),dur+60);
+    arriveAt(target,arrive);void tgt.offsetWidth;tgt.classList.add('is-active');
     shield();
     if(live)live.textContent=target.backup ? `Q&A ${frameNumber(target)}: ${target.title}`
       : `Slide ${frameNumber(target)} of ${MAIN.length}: ${target.title}`;
   }else if(instant){
-    cutShot(cur,step,opt.camera);
+    arriveAt(target,0);cutShot(cur,step,opt.camera);
   }else{
-    shot(cur,step,last?3600:0,true);
+    arriveAt(target,0);shot(cur,step,last?3600:0,true);
   }
   if(last)MAIN.forEach(f=>{if(f.i!==cur){f.el.classList.add('seen');setSteps(f.i,f.steps)}});
   setSteps(cur,step);hud();counters(arrive,STATIC||instant);typed(arrive,STATIC||instant);decode(arrive,STATIC||instant);trails(arrive,STATIC||instant);media();
-  try{history.replaceState(null,'','#slide='+(cur+1)+'&step='+step)}catch(e){}
+  writeHash();smil();
   window.dispatchEvent(new CustomEvent('deckchange',{detail:{slide:cur,step,title:F[cur].title}}));
   sync();
 }
@@ -901,15 +1040,47 @@ function returnToStory(){
 function shield(){F.forEach((f,n)=>{const off=n!==cur&&(!overview||f.backup);f.el.toggleAttribute('inert',off);f.el.setAttribute('aria-hidden',off?'true':'false')})}
 function guardScroll(){[$('#viewport'),stage].forEach(el=>el&&el.addEventListener('scroll',()=>{if(el.scrollLeft||el.scrollTop){el.scrollLeft=0;el.scrollTop=0}},{passive:true}));
   addEventListener('scroll',()=>{if(scrollX||scrollY)scrollTo(0,0)},{passive:true})}
+/* In the overview each story frame is a tile the keyboard can walk: arrows move by position on the world, Home/End
+   jump, Tab cycles, Enter or Space opens the focused frame. Focus starts on the current frame. */
+let ovPick=0;
 function setOverview(on,silent){
   if(on&&F[cur].backup)return;
   overview=on;stage.classList.toggle('overview',on);shield();
-  if(on){stage.classList.remove('rest','lightsout');fly(Object.assign({},WB.over),1500,true)}
+  MAIN.forEach(f=>{if(on){f.el.tabIndex=0;f.el.setAttribute('role','button')}else{f.el.removeAttribute('tabindex');f.el.setAttribute('role','group')}});
+  if(on){clearTimeout(camT);clearTimeout(actT);stage.classList.remove('rest','lightsout','act','zoom');fly(Object.assign({},WB.over),1500,true);pickTile(cur)}
   else{stage.classList.toggle('lightsout',F[cur].cams[step]==='world');if(!silent)shot(cur,step,1300,true)}
+  smil();
+}
+function pickTile(k){ovPick=k;try{F[k].el.focus({preventScroll:true})}catch(e){}}
+function overviewKey(e){
+  const k=e.key,from=F[ovPick];
+  const dir={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[k];
+  if(dir){e.preventDefault();let best=null,score=Infinity;
+    MAIN.forEach(f=>{if(f===from)return;const dx=f.x-from.x,dy=f.y-from.y,along=dx*dir[0]+dy*dir[1];if(along<=0)return;
+      const s=along+2*Math.abs(dx*dir[1]-dy*dir[0]);if(s<score){score=s;best=f}});
+    if(best)pickTile(best.i);return true}
+  if(k==='Home'||k==='End'){e.preventDefault();pickTile((k==='Home'?MAIN[0]:MAIN[MAIN.length-1]).i);return true}
+  if(k==='Tab'){e.preventDefault();const i=MAIN.indexOf(from);pickTile(MAIN[(i+(e.shiftKey?-1:1)+MAIN.length)%MAIN.length].i);return true}
+  if(k==='Enter'||k===' '){e.preventDefault();go(ovPick,0,{force:true,quiet:true});return true}
+  return false;
 }
 function toggleTheme(){const on=H.classList.toggle('light');try{localStorage.setItem('cdeck:'+ID+':theme',on?'light':'dark')}catch(e){}sync()}
+/* T and C crossfade the whole picture. CSS transitions pause meanwhile, so the new look arrives in one piece instead
+   of colours easing in at different speeds. Reduced motion, static and preview modes switch instantly. */
+function fade(fn){
+  if(REDUCE||STATIC||PREVIEW||!D.startViewTransition){fn();return}
+  H.classList.add('cd-switch');const done=()=>H.classList.remove('cd-switch');
+  try{const t=D.startViewTransition(()=>fn());(t.finished||Promise.resolve()).then(done,done)}catch(e){fn();done()}
+}
 function fit(){stage.style.transform='scale('+Math.min(innerWidth/FW,innerHeight/FH)+')'}
-function parseHash(){const p=new URLSearchParams(PREVIEW?PREVIEW.position:location.hash.slice(1)),s=+p.get('slide')-1;return Number.isInteger(s)&&s>=0&&s<F.length?[s,clamp(+p.get('step')||0,0,F[s].steps)]:null}
+/* A slide link names its frame by id (or a slug of its title) as well as by number, so it still lands on the same
+   frame after frames are inserted or removed. The number decides between frames that share a key. */
+const frameKey=f=>f.el.id||f.title.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g,'').trim().replace(/[\s_-]+/g,'-').slice(0,48)||'slide-'+(f.i+1);
+function parseHash(){
+  const p=new URLSearchParams(PREVIEW?PREVIEW.position:location.hash.slice(1)),id=p.get('id');let s=+p.get('slide')-1;
+  if(id){const hits=F.filter(f=>frameKey(f)===id);
+    if(hits.length&&!hits.some(f=>f.i===s)){if(Number.isInteger(s)&&s>=0)console.warn(`[deck] slide ${s+1} moved; following #id=${id}`);s=hits[0].i}}
+  return Number.isInteger(s)&&s>=0&&s<F.length?[s,clamp(+p.get('step')||0,0,F[s].steps)]:null}
 
 function bindPreview(){
   const send=(type,data)=>parent.postMessage({deckPreview:PREVIEW.id,type,...data},'*');
@@ -938,27 +1109,40 @@ function bindPreview(){
   queueMicrotask(()=>send('ready',{frames:MAIN.map(({title,steps})=>({title,steps}))}));
 }
 
+const NAV_KEYS=['ArrowRight','ArrowDown',' ','PageDown','Enter','ArrowLeft','ArrowUp','PageUp','Backspace'];
 /* ════ input ════ */
 function bind(){
   const blank=$('#cd-blank'),help=$('.cd-help'),gotoEl=$('.cd-goto'),nav=$('.cd-nav');let buf='',bufT,nt;
   const unblank=()=>{if(blank.classList.contains('on')){blank.classList.remove('on');return true}return false};
-  const act={prev,next,overview:()=>setOverview(!overview),theme:toggleTheme,palette:colors.cycle,notes:openPresenter,help:()=>help.classList.toggle('on')};
+  const helpIsOn=()=>help.classList.contains('on');let helpPrev=null;
+  const helpOn=on=>{if(on===helpIsOn())return;help.classList.toggle('on',on);
+    if(on){helpPrev=D.activeElement;help.tabIndex=-1;help.focus({preventScroll:true})}
+    else{try{helpPrev&&helpPrev.focus&&helpPrev.focus({preventScroll:true})}catch(e){}helpPrev=null}};
+  const act={prev,next,overview:()=>setOverview(!overview),theme:()=>fade(toggleTheme),palette:()=>fade(colors.cycle),notes:openPresenter,help:()=>helpOn(!helpIsOn())};
+  /* a click on a control must not keep focus there, or the arrow and clicker keys stop reaching the deck */
+  D.addEventListener('mousedown',e=>{if(e.target.closest?.('.cd-nav button,.cd-return'))e.preventDefault()});
   nav.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b){e.stopPropagation();act[b.dataset.a]()}});
   $('.cd-return')?.addEventListener('click',returnToStory);
   D.addEventListener('click',e=>{
-    if(help.classList.contains('on')){help.classList.remove('on');return}
+    if(helpIsOn()){helpOn(false);return}
     const link=e.target.closest('button[data-goto],a[data-goto]');
     if(MODE==='show'&&link){e.preventDefault();jumpToBackup(link.dataset.goto);return}
     if(e.target.closest('.cd-nav,a,button,input,textarea,select,label,summary,[data-interactive]'))return;
     if(unblank())return;
     if(overview){const fr=e.target.closest('.frame');if(fr){const k=F.findIndex(f=>f.el===fr);if(k>=0)go(k,0,{force:true,quiet:true})}return}
     if(String(getSelection()).length)return;next()});
-  D.addEventListener('contextmenu',e=>{if(e.target.closest('a,input,textarea,[data-interactive]'))return;e.preventDefault();if(unblank())return;prev()});
+  let tx=0,ty=0,multi=false,lastTouch=0;
+  /* right-click steps back; a touch long-press or a macOS Ctrl-click also fires contextmenu and must not */
+  D.addEventListener('contextmenu',e=>{if(e.target.closest('a,input,textarea,[data-interactive]'))return;
+    if(e.ctrlKey||e.pointerType==='touch'||Date.now()-lastTouch<800)return;e.preventDefault();if(unblank())return;prev()});
   addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key;
     if(e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    if(helpIsOn()){e.preventDefault();if(k==='Escape'||k==='?'||k==='h'||k==='H')helpOn(false);return}
+    if(e.repeat){if(NAV_KEYS.includes(k))e.preventDefault();return}
+    if(overview&&overviewKey(e))return;
     if(k.toLowerCase()==='r'&&returnToStory()){e.preventDefault();return}
-    if(e.target.closest?.('button,a,summary,[role=button]'))return;
+    if((k===' '||k==='Enter')&&e.target.closest?.('button,a,summary,[role=button]'))return;
     if(/^[0-9]$/.test(k)){buf+=k;gotoEl.textContent='→ '+buf;gotoEl.classList.add('on');clearTimeout(bufT);bufT=setTimeout(()=>{buf='';gotoEl.classList.remove('on')},1800);return}
     if(k==='Enter'&&buf){e.preventDefault();const n=+buf;buf='';gotoEl.classList.remove('on');if(n>=1&&n<=MAIN.length)go(n-1,0);return}
     if(e.shiftKey&&(k==='ArrowRight'||k==='ArrowLeft')){e.preventDefault();if(!F[cur].backup)go(clamp(cur+(k==='ArrowRight'?1:-1),0,MAIN.length-1),0);return}
@@ -966,43 +1150,70 @@ function bind(){
     if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();if(!unblank())prev();return}
     if(k==='Home'){go(0,0);return}if(k==='End'){const last=MAIN[MAIN.length-1];go(last.i,last.steps);return}
     if(k==='b'||k==='B'||k==='.'){blank.classList.toggle('on');return}
-    if(k==='f'||k==='F'){D.fullscreenElement?D.exitFullscreen():H.requestFullscreen&&H.requestFullscreen();return}
-    if(k==='t'||k==='T'){toggleTheme();return}
-    if(k==='c'||k==='C'){colors.cycle();return}
+    if(k==='f'||k==='F'){if(D.fullscreenElement)D.exitFullscreen().catch(()=>{});else if(H.requestFullscreen)H.requestFullscreen().catch(()=>toast('Fullscreen is not available here'));return}
+    if(k==='t'||k==='T'){fade(toggleTheme);return}
+    if(k==='c'||k==='C'){fade(colors.cycle);return}
     if(k==='o'||k==='O'){setOverview(!overview);return}
-    if(k==='Escape'){if(help.classList.contains('on'))help.classList.remove('on');else if(overview)setOverview(false);else unblank();return}
+    if(k==='Escape'){if(overview)setOverview(false);else unblank();return}
     if(k==='p'||k==='P'){e.preventDefault();openPresenter();return}
-    if(k==='?'||k==='h'||k==='H'){help.classList.toggle('on');return}});
+    if(k==='?'||k==='h'||k==='H'){helpOn(true);return}});
   addEventListener('mousemove',()=>{nav.classList.add('show');clearTimeout(nt);nt=setTimeout(()=>nav.classList.remove('show'),1800)});
-  let tx=0,ty=0;addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
-  addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy))(dx<0?next:prev)()},{passive:true});
+  /* swipes: one finger only, so a pinch never steps */
+  addEventListener('touchstart',e=>{lastTouch=Date.now();if(e.touches.length>1){multi=true;return}if(!multi){tx=e.touches[0].clientX;ty=e.touches[0].clientY}},{passive:true});
+  addEventListener('touchend',e=>{lastTouch=Date.now();if(multi){if(!e.touches.length)multi=false;return}
+    const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy))(dx<0?next:prev)()},{passive:true});
+  /* First-frame hint, audience copies only: someone opening a shared file may not know it is a presentation.
+     The presenter's own file never shows it, so it cannot appear on the projector before the talk starts. */
+  const hint=(()=>{
+    if(!AUDIENCE||MODE!=='show')return {show(){}};
+    D.body.insertAdjacentHTML('beforeend','<div class="cd-hint" role="status" aria-live="polite"></div>');
+    const el=$('.cd-hint');let waitT=0,hideT=0,shown=false;
+    const hide=()=>{clearTimeout(waitT);clearTimeout(hideT);el.classList.remove('on')};
+    const show=()=>{if(shown||cur!==0||step!==0||overview)return;shown=true;
+      el.textContent=matchMedia('(pointer: coarse)').matches?'Swipe or tap to continue':'Press Space or → to continue';
+      el.classList.add('on');hideT=setTimeout(hide,6000)};
+    waitT=setTimeout(show,8000);
+    addEventListener('deckchange',hide);addEventListener('keydown',()=>clearTimeout(waitT));
+    return {show};
+  })();
+  /* a horizontal trackpad swipe steps once per gesture instead of triggering the browser's back navigation */
+  let wAcc=0,wUsed=false,wT=0;
+  addEventListener('wheel',e=>{if(Math.abs(e.deltaX)<=Math.abs(e.deltaY)){if(Math.abs(e.deltaY)>20)hint.show();return}e.preventDefault();
+    clearTimeout(wT);wT=setTimeout(()=>{wAcc=0;wUsed=false},260);if(wUsed||overview||helpIsOn())return;
+    wAcc+=e.deltaX;if(Math.abs(wAcc)<40)return;wUsed=true;if(unblank())return;(wAcc>0?next:prev)()},{passive:false});
   addEventListener('resize',fit);
   addEventListener('hashchange',()=>{const h=parseHash();if(h&&(h[0]!==cur||h[1]!==step))go(h[0],h[1])});
 }
 
 /* ════ presenter link (main window side) ════ */
 let pwin=null,bc=null;const seenMsg=new Set();
-function send(msg){msg.cdeck=1;msg.id=ID;msg.uid=Math.random().toString(36).slice(2);
+function send(msg){msg.cdeck=1;msg.id=LINK;msg.uid=Math.random().toString(36).slice(2);
   try{if(pwin&&!pwin.closed)pwin.postMessage(msg,'*')}catch(e){}try{bc&&bc.postMessage(msg)}catch(e){}}
 function sync(){
   if(MODE==='show')send({type:'pos',from:'deck',slide:cur,step,light:H.classList.contains('light'),palette:colors.get(),
     returnTo:returnPoint?[returnPoint.slide,returnPoint.step]:null});
 }
 function openPresenter(){
+  if(AUDIENCE)return;
   const url=location.href.split('#')[0].split('?')[0]+'?presenter&palette='+encodeURIComponent(colors.get())+'&theme='+(H.classList.contains('light')?'light':'dark')+'#slide='+(cur+1)+'&step='+step;
-  pwin=window.open(url,'cdeck-presenter-'+ID,'width=1360,height=860');setTimeout(sync,600);
+  pwin=window.open(url,'cdeck-presenter-'+ID,'width=1360,height=860');
+  if(!pwin){toast('Pop-up blocked: allow pop-ups to open the presenter view');return}
+  setTimeout(sync,600);
 }
 function onMsg(m,src){
-  if(!m||!m.cdeck||m.id!==ID||seenMsg.has(m.uid))return;seenMsg.add(m.uid);if(seenMsg.size>2048)seenMsg.delete(seenMsg.values().next().value);
+  if(!m||!m.cdeck||m.id!==LINK||seenMsg.has(m.uid))return;seenMsg.add(m.uid);if(seenMsg.size>2048)seenMsg.delete(seenMsg.values().next().value);
   if(MODE==='show'&&m.from==='presenter'){if(src)pwin=src;
-    if(m.type==='hello')sync();else if(m.type==='nav')(m.dir==='prev'?prev:next)();else if(m.type==='go')go(m.slide,m.step||0);
+    if(m.type==='hello')sync();else if(m.type==='nav'){const bl=$('#cd-blank');if(bl&&bl.classList.contains('on'))bl.classList.remove('on');else(m.dir==='prev'?prev:next)()}else if(m.type==='go')go(m.slide,m.step||0);
     else if(m.type==='back')returnToStory();
     else if(m.type==='blank')$('#cd-blank').classList.toggle('on')}
   if(MODE==='embed'&&m.type==='goto'){if(colors.has(m.palette))colors.set(m.palette,false);if(typeof m.light==='boolean')H.classList.toggle('light',m.light);go(m.slide,m.step||0,{quiet:true})}
   if(MODE==='presenter'&&m.from==='deck'&&m.type==='pos')PV&&PV.pos(m.slide,m.step,m.light,m.palette,m.returnTo);
 }
-addEventListener('message',e=>onMsg(e.data,e.source));
-if(MODE==='show'||MODE==='presenter'){try{bc=new BroadcastChannel('cdeck-'+ID);bc.onmessage=e=>onMsg(e.data,null)}catch(e){}}
+/* accept window messages only from the known peer: the presenter we opened, the deck that opened us, our host page */
+addEventListener('message',e=>{const m=e.data,src=e.source;if(!m||!m.cdeck||!src)return;let ok=false;
+  try{ok=MODE==='show'?src===pwin||src.opener===window:MODE==='embed'?src===parent:MODE==='presenter'?src===opener:false}catch(err){}
+  if(ok)onMsg(m,src)});
+if(MODE==='show'||MODE==='presenter'){try{bc=new BroadcastChannel('cdeck-'+LINK);bc.onmessage=e=>onMsg(e.data,null)}catch(e){}}
 
 /* ════ print: one page per frame, or per build with ?print=steps ════ */
 function printMode(){
@@ -1016,7 +1227,10 @@ function printMode(){
       $$('.process',el).forEach(p=>{const a2=$$('.ps',p),on=a2.filter(x=>x.classList.contains('on')).length;p.style.setProperty('--p',a2.length>1?clamp((on-1)/(a2.length-1),0,1):1)});
       pages.appendChild(el)})});
   const st=$('#stage');st.innerHTML='';st.appendChild(pages);
-  if(Q.get('autoprint')==='1')setTimeout(()=>print(),600);
+  /* fit text once the fonts are in, then tell scripts/export_pdf.js the pages are ready */
+  (D.fonts&&D.fonts.ready?D.fonts.ready:Promise.resolve()).then(()=>{fitText(D);H.setAttribute('data-print-ready',String($$('.frame',pages).length))});
+  $$('svg').forEach(v=>{try{v.pauseAnimations();v.setCurrentTime(0)}catch(e){}});
+  if(Q.get('autoprint')==='1')Promise.all([D.fonts?D.fonts.ready:0,...$$('img').map(i=>i.decode?i.decode().catch(()=>{}):0)]).then(()=>setTimeout(()=>print(),200));
 }
 
 /* ════ presenter console (?presenter) ════ */
@@ -1063,14 +1277,14 @@ ${BACKUPS.length?'<button type="button" data-t="back" aria-keyshortcuts="R" hidd
   const fmtT=ms=>{const v=Math.max(0,Math.round(ms/1000));return pad2(Math.floor(v/60))+':'+pad2(v%60)};
   const elapsed=()=>acc+(running?Date.now()-t0:0);
   const nextPos=()=>adjacentPosition(s,t,1);
-  const tell=(fr,a,b)=>{try{fr.contentWindow.postMessage({cdeck:1,id:ID,uid:Math.random().toString(36).slice(2),type:'goto',slide:a,step:b,light:H.classList.contains('light'),palette:colors.get()},'*')}catch(e){}};
+  const tell=(fr,a,b)=>{try{fr.contentWindow.postMessage({cdeck:1,id:LINK,uid:Math.random().toString(36).slice(2),type:'goto',slide:a,step:b,light:H.classList.contains('light'),palette:colors.get()},'*')}catch(e){}};
   const beatAt=(f,k)=>{let b=null;f.notes.beats.forEach(x=>{if(x.step<=k&&(!b||x.step>=b.step))b=x});return b};
   function render(){
     const f=F[s],a=ACTS[f.act]||{},b=beatAt(f,t),nb=f.notes.beats.filter(x=>x.step>t).sort((p,q)=>p.step-q.step)[0],[ns,nt]=nextPos();
     const position=f.backup?`Q&A · ${frameNumber(f)}`:`${frameNumber(f)}/${pad2(MAIN.length)}`;
     const act=f.backup?'Backup slide':esc(a.k||'')+(a.t?' — '+esc(a.t):'')+(f.minutes?' · plan '+f.minutes+' min':'');
     const upcoming=ns!==s?esc(F[ns].title):nt!==t?'build '+nt:f.backup&&saved?'return with R':'—';
-    posEl.textContent=`${position} · build ${t}/${f.steps}`;
+    posEl.textContent=`${position} · build ${t}/${f.steps}`+(lost?' · link lost':'');
     meta.innerHTML=`<b>${esc(f.title)}</b><br>${act}<br>next: ${upcoming}`;
     if(returnButton) returnButton.hidden=!f.backup||!saved;
     speech.innerHTML=(b&&b.cue?`<div class="cue">${b.cue}</div>`:'')+`<div class="now">${b?b.html:'<span style="color:#5B6477">No notes for this build.</span>'}</div>`+(nb?`<div class="nextb">${nb.html}</div>`:'')+(t===f.steps&&f.notes.transition?`<div class="tr">${f.notes.transition}</div>`:'');
@@ -1086,7 +1300,7 @@ ${BACKUPS.length?'<button type="button" data-t="back" aria-keyshortcuts="R" hidd
       return `<dt>${esc(x?.question||x?.q||'')}</dt><dd>${esc(x?.answer||x?.a||'')}${show}</dd>`;
     }).join('')+'</dl>';
     else if(tab==='facts')pane.innerHTML='<dl>'+L.map(x=>{const v=[].concat(x.value==null?[]:x.value).join(' · ');
-      return `<dt>${esc(x.claim||v)}</dt><dd>${esc([x.claim?v:'',x.source,x.date].filter(Boolean).join(' — '))}${x.quote?`<br><i>“${esc(x.quote)}”</i>`:''}</dd>`}).join('')+'</dl>';
+      return `<dt>${x.id?`<b style="color:var(--pv-accent,#38E5CE);margin-right:.35em">${esc(x.id)}</b> `:''}${esc(x.claim||v)}</dt><dd>${esc([x.claim?v:'',x.source,x.date].filter(Boolean).join(' — '))}${x.quote?`<br><i>“${esc(x.quote)}”</i>`:''}</dd>`}).join('')+'</dl>';
     else pane.innerHTML=L.map(x=>typeof x==='string'?`<p style="margin-bottom:10px">${esc(x)}</p>`:'<div>'+Object.keys(x).map(k=>`<h4>${esc(k)}</h4><div>${esc(x[k])}</div>`).join('')+'</div><hr style="border:0;border-top:1px solid rgba(255,255,255,.08);margin:10px 0">').join('');
   }
   function pace(){
@@ -1111,6 +1325,7 @@ ${BACKUPS.length?'<button type="button" data-t="back" aria-keyshortcuts="R" hidd
     else{[s,t]=saved;saved=null;render()}
     return true;
   }
+  D.addEventListener('mousedown',e=>{if(e.target.closest?.('button'))e.preventDefault()});
   D.addEventListener('click',e=>{const b=e.target.closest('button'),li=e.target.closest('li[data-go]');
     if(li){openFrame(+li.dataset.go);return}
     if(b?.dataset.jump!=null){openFrame(+b.dataset.jump);return}
@@ -1122,12 +1337,17 @@ ${BACKUPS.length?'<button type="button" data-t="back" aria-keyshortcuts="R" hidd
   addEventListener('keydown',e=>{
     if(e.target.closest?.('input,textarea,select,[contenteditable]'))return;
     const k=e.key;
+    if(e.repeat){if(NAV_KEYS.includes(k))e.preventDefault();return}
     if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&k.toLowerCase()==='r'&&back()){e.preventDefault();return}
-    if(e.target.closest?.('button,a,summary,[role=button]'))return;
+    if((k===' '||k==='Enter')&&e.target.closest?.('button,a,summary,[role=button]'))return;
     if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(k)){e.preventDefault();move('next')}
     else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();move('prev')}});
+  let lastPos=0,lost=false;
   PV={pos(a,b,light,palette,returnTo){
-    linked=true;saved=returnTo||null;
+    lastPos=Date.now();const was=linked&&!lost;linked=true;lost=false;
+    const ns=clamp(a,0,F.length-1),nt=clamp(b,0,F[ns].steps),rt=returnTo||null;
+    const same=was&&ns===s&&nt===t&&!!light===H.classList.contains('light')&&palette===colors.get()&&JSON.stringify(rt)===JSON.stringify(saved);
+    saved=rt;if(same)return;
     if(colors.has(palette))colors.set(palette,false);
     H.classList.toggle('light',!!light);
     s=clamp(a,0,F.length-1);t=clamp(b,0,F[s].steps);render();
@@ -1135,8 +1355,9 @@ ${BACKUPS.length?'<button type="button" data-t="back" aria-keyshortcuts="R" hidd
   const h=parseHash();if(h){s=h[0];t=h[1]}
   fc.addEventListener('load',render);fn.addEventListener('load',render);
   try{if(opener)pwin=opener}catch(e){}
-  const hello=()=>{const m={type:'hello',from:'presenter',cdeck:1,id:ID,uid:Math.random().toString(36).slice(2)};try{opener&&opener.postMessage(m,'*')}catch(e){}try{bc&&bc.postMessage(m)}catch(e){}};
-  hello();setTimeout(hello,700);render();
+  const hello=()=>{const m={type:'hello',from:'presenter',cdeck:1,id:LINK,uid:Math.random().toString(36).slice(2)};try{opener&&opener.postMessage(m,'*')}catch(e){}try{bc&&bc.postMessage(m)}catch(e){}};
+  /* heartbeat: the deck answers each hello with its position; silence for 3 s means the link is gone */
+  hello();setInterval(()=>{hello();if(linked&&!lost&&Date.now()-lastPos>3200){linked=false;lost=true;render()}},1000);render();
 }
 
 /* ════ boot ════ */
@@ -1158,24 +1379,50 @@ function boot(){
   F.forEach(f=>{f.el.setAttribute('role','group');f.el.setAttribute('aria-roledescription','slide');
     f.el.setAttribute('aria-label',f.backup?`Q&A ${frameNumber(f)}: ${f.title}`:`${frameNumber(f)} of ${MAIN.length}: ${f.title}`)});
   fit();if(PREVIEW)bindPreview();else bind();guardScroll();fieldWaves(D);if(D.fonts&&D.fonts.ready)D.fonts.ready.then(()=>fieldWaves(D));
+  /* an embedded deck refits when its frame resizes, not only when the window does */
+  try{new ResizeObserver(()=>fit()).observe(D.documentElement)}catch(e){}
+  /* another design brings other fonts, so data-fit text is measured again once they are in */
+  D.addEventListener('deckpalettechange',()=>{fitText(D);lockTracked(D);if(D.fonts&&D.fonts.ready)D.fonts.ready.then(()=>{fitText(D);lockTracked(D)})});
   window.deck={go:(s,t)=>go(s,t||0,{quiet:true}),next,prev,jump:jumpToBackup,back:returnToStory,get:()=>[cur,step],count:F.length,mainCount:MAIN.length,steps:F.map(f=>f.steps),
     frames:F.map(f=>({title:f.title,id:f.el.id,backup:f.backup,act:f.act,steps:f.steps,minutes:f.minutes,x:f.x,y:f.y})),notes:()=>F.map(f=>f.notes),
     setPalette:colors.set,palette:colors.get,palettes:colors.ids,cyclePalette:colors.cycle,
-    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.5.0',upstreamVersion:'1.2',
+    overview:on=>setOverview(on==null?!overview:!!on),toggleTheme,presenter:openPresenter,cam:()=>Object.assign({},cam),config:CFG,version:'2.6.0',upstreamVersion:'1.2',
     motion:{style:()=>CFG.motion||null,transitions:[...TRANSITIONS],eases:Object.keys(EASES),moves:Object.keys(MOVES),ease:(n,t)=>(easeOf(n)||ease)(t),rollFit,parseShot,ambient:ambientLevel,cap:ambientCap}};
   window.__deck=window.deck;
-  const h=parseHash();
-  if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}
-  /* opening shot: pulled back in the dark, push in to the title */
-  cur=0;step=0;apply({x:F[0].x+FW/2,y:F[0].y+FH/2,s:REDUCE?1:.62});
-  stage.style.setProperty('--arrive',REDUCE?'0ms':'900ms');F[0].el.classList.add('is-active');stage.classList.toggle('on-title',F[0].el.matches('.a-title,:has(> .in .p-title)'));setSteps(0,0);hud();counters(900);typed(900);decode(900);trails(900);
-  shield();
-  if(!REDUCE)introT=setTimeout(()=>{
-    if(PREVIEW&&(cur!==0||step!==0))return;
-    fly({x:F[0].x+FW/2,y:F[0].y+FH/2,s:1},2600,true);introT=setTimeout(()=>stage.style.setProperty('--arrive','0ms'),2700)
-  },150);
-  else settle();
+  /* Hold the first picture until the fonts are decoded (capped), so the title does not re-flow mid-reveal and a
+     focus camera on a restored hash measures real glyphs. Any navigation before then takes over (go sets opened). */
+  cur=0;step=0;H.classList.add('cd-wait');
+  fontsReady(800).then(()=>{
+    fitText(D);lockTracked(D);
+    if(opened)return;
+    const h=parseHash();
+    if(h||STATIC){const [s,t]=h||[0,0];cur=-1;apply(camFor(s,t));cur=s;step=t;go(s,t,{force:true,quiet:true});return}
+    opened=true;H.classList.remove('cd-wait');
+    /* opening shot: pulled back in the dark, push in to the title */
+    apply({x:F[0].x+FW/2,y:F[0].y+FH/2,s:REDUCE?1:.62});
+    const a=REDUCE?0:900;
+    arriveAt(F[0],a);F[0].el.classList.add('is-active');stage.classList.toggle('on-title',F[0].el.matches('.a-title,:has(> .in .p-title)'));
+    setSteps(0,0);hud();counters(a);typed(a);decode(a);trails(a);
+    shield();smil();
+    if(!REDUCE)introT=setTimeout(()=>{
+      if(cur!==0||step!==0)return;
+      fly({x:F[0].x+FW/2,y:F[0].y+FH/2,s:1},2600,true);
+    },150);
+    else settle();
+    sync();
+    /* other designs' faces load on first use; decode them once the opening has played so C does not flash */
+    setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{try{D.fonts.forEach(f=>{if(f.status==='unloaded')f.load().catch(()=>{})})}catch(e){}}),6000);
+  });
   sync();
 }
-if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',boot);else boot();
+function fontsReady(cap){
+  if(!D.fonts||STATIC&&MODE==='print')return Promise.resolve();
+  void D.body.offsetWidth;/* lay out once so the faces in use start loading */
+  return Promise.race([D.fonts.ready.catch(()=>{}),new Promise(r=>setTimeout(r,cap))]);
+}
+function start(){try{boot()}catch(err){console.error('[deck] could not start',err);H.classList.remove('cd-wait');
+  const box=D.createElement('div');box.setAttribute('role','alert');
+  box.style.cssText='position:fixed;inset:auto 24px 24px 24px;z-index:99999;padding:16px 20px;border-radius:10px;background:#2A0E14;color:#FFD9DE;border:1px solid #FF4868;font:14px/1.5 system-ui,sans-serif';
+  box.textContent='This presentation could not start: '+(err&&err.message||err)+'. The browser console has details.';D.body.appendChild(box)}}
+if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',start);else start();
 })();

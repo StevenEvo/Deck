@@ -18,4 +18,8 @@ For a design-only change, prefer `scripts/apply_design.py source.html output.htm
    - New act: add it to `deck-config.acts` (or legacy `data-acts`) and renumber `data-act` on every later frame.
    - Wording: change only what the user asked; the rest of the copy stays as written.
 
-5. **Self-check** (SKILL.md step 4) on the edited frames, their neighbours, and the finale: run `scripts/lint_deck.py`, then shoot only those frames with `--only`, `--static` and `--sheet`. Then report what changed and the backup's path.
+5. **Self-check** (SKILL.md step 4) on the edited frames, their neighbours, and the finale, and review them against [REVIEW.md](REVIEW.md). Run `scripts/lint_deck.py` first. While iterating, shoot only those builds in one theme, which takes seconds instead of minutes:
+   ```
+   node <skill-dir>/scripts/shoot.js <deck.html> shots/<slug>-edit --theme dark --static --sheet --only 8:0,9:0,9:1,9:2,10:0,13:2
+   ```
+   `--only` takes `frame:build` pairs; `build_deck.py --outline` gives each frame's build count. Run the full check once before handing over. Clear any new builder `warning:` lines. If an audience copy exists, rebuild it with `--audience` too. Then report what changed and the backup's path.

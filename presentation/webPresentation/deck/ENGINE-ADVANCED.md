@@ -14,6 +14,8 @@ Generated modern components may infer steps from `data-step` and `data-hl`; an e
 
 URLs support `#slide=N&step=S` (slide numbers are one-based), `?theme=light`, `?palette=epam-ai`, `?motion=0`, `?presenter`, `?print`, `?print=steps` and `?embed&static=1`. `C` cycles color palettes, `T` toggles appearance, `O` opens overview, `P` opens the presenter and `?` shows shortcuts. Reduced motion replaces camera travel with an immediate shot and disables delayed heritage effects. Buttons and links keep their normal Enter/Space behavior.
 
+A slide link may also carry `&id=K`, the frame's `id` or a slug of its title, so a saved link follows its frame when frames are inserted or removed; links without `id` use the number. In the overview, arrows and Enter pick a frame as well as a click.
+
 ## Preserve a reference world's composition
 
 For a migrated deck with deliberate world geometry, optional `world` settings
