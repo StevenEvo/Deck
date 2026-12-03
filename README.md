@@ -43,7 +43,7 @@ node scripts/test_motion.js                       # numeric motion tests (needs 
 
 Screenshot checks use contact sheets to keep review cheap:
 `node scripts/shoot.js deck.html shots/deck --static --sheet`
-(needs `playwright-core`; see SKILL.md step 4).
+(needs `playwright-core`; see SKILL.md step 6).
 
 Share and export:
 

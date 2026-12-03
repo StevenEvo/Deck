@@ -1,6 +1,6 @@
 # Reviewing a deck
 
-Read this at the self-check (SKILL.md step 4) and after every edit (EDIT.md step 5). It covers what `report.json` cannot measure: whether the deck is worth presenting.
+Read this at the self-check (SKILL.md step 6) and after every edit (EDIT.md step 5). It covers what `report.json` cannot measure: whether the deck is worth presenting.
 
 Look at the contact sheets from `scripts/shoot.js`, dark and light, in this order:
 

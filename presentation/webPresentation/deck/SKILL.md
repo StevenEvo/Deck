@@ -7,7 +7,9 @@ description: "Create, edit, restyle or compare cinematic HTML presentations (off
 
 A **deck** is one self-contained HTML file: every **frame** sits on one **world**, a camera travels between them, and the story is told in **acts**. Speak the vocabulary in [GLOSSARY.md](GLOSSARY.md) with the user.
 
-Changing an existing deck (it has `<div id="world">`)? Follow [EDIT.md](EDIT.md) instead of the steps below.
+Changing an existing deck (it has `<div id="world">`)? Follow [EDIT.md](EDIT.md) instead of the steps below; for a live review with others, [EDIT.md](EDIT.md#live-review).
+
+A finished deck is worth presenting, runs offline on stage, and gives an audience only what is meant for them. Every step below serves one of those three.
 
 ## Read only what the task needs
 
@@ -16,6 +18,7 @@ Changing an existing deck (it has `<div id="world">`)? Follow [EDIT.md](EDIT.md)
 | Any new deck | this file, [STORY.md](STORY.md), [ARCHETYPES.md](ARCHETYPES.md) (open only the archetype snippets you pick), [ENGINE.md](ENGINE.md) |
 | Choose, switch or compare a design | [THEME.md](THEME.md), plus `references/<design>.md` for the design in use; [COMPARE.md](COMPARE.md) for comparisons |
 | Notes, presenter, Q&A backups, charts, print, audience copy, PDF | [PRESENTING.md](PRESENTING.md) |
+| Sources hold internal material (notes, budgets, opinions about people) | [FILTER.md](FILTER.md) |
 | Judging the contact sheets | [REVIEW.md](REVIEW.md) |
 | Camera moves, kinetic type, masked reveals, transitions, atmosphere, a motion style | [MOTION.md](MOTION.md) (the `motion-gallery` shows each one) |
 | New palette, design assets, bespoke colors, light-mode fixes | [THEME-EXTEND.md](THEME-EXTEND.md) |
@@ -48,18 +51,27 @@ For an existing story, generate the English comparison directly from its deck. F
 
 ## Create
 
-1. **Brief and interview.** Collect topic, audience, the one belief they should leave with, length in minutes, presenters (names and titles) and the motion style (`restrained`, `cinematic` or `dramatic`; default `cinematic`, see [MOTION.md](MOTION.md)) from the user's message or a markdown file they point at, in any shape. Then ask everything the brief leaves open in one round, using the host's question tool or concise chat questions: draw from [STORY.md](STORY.md) and settle the transition style (glide or swoop, see [ENGINE.md](ENGINE.md)). Reuse what the user already supplied. Done when each is known or the user has said to skip it.
+0. **Tools.** Building needs `python3`. The self-check needs `node`, Chrome, Edge or Chromium, and `playwright-core` in a check directory:
+   ```
+   mkdir -p <check-dir> && cd <check-dir> && printf '{"private":true}' > package.json && npm i playwright-core
+   ```
+   Probe an existing one with `node -e "require('playwright-core')"` from inside it. Follow the current host's browser and install policy; ask before installing if the host restricts installs. Done when you know which checks can run; name any that cannot in the hand-over.
 
-2. **Storyboard.** Write it in the format in [STORY.md](STORY.md), pick an archetype per frame from [ARCHETYPES.md](ARCHETYPES.md), give each frame a `motion:` line (move, reveal, transition) following [MOTION.md](MOTION.md), and mark every specific you invented (numbers, product names, examples, quotes) with ⚑. For a new story, agree on the storyboard before building. An approved existing deck already supplies its story; preserve it unless the user requests changes.
+1. **Brief.** Collect topic, audience, the one belief they should leave with, length in minutes, and presenters (names and titles), from the user's message or a markdown file they point at, in any shape. Ask what it leaves open with Round A in [STORY.md](STORY.md#interview): at most four questions, options first, your recommendation leading, using the host's question tool or concise chat questions. Settle the motion style (`restrained`, `cinematic` or `dramatic`; default `cinematic`, see [MOTION.md](MOTION.md)) and the transition style (glide or swoop, see [ENGINE.md](ENGINE.md)) in the same round. Reuse what the user already supplied. Done when each is known, answered or assumed out loud.
 
-3. **Build.** Copy `assets/sources/starter.html` into the project as the editable source. Open only the archetype snippets you chose. Adapt the archetypes and motion primitives in [ENGINE.md](ENGINE.md). Apply the selected design and its color rules from THEME.md. Design assets adapt the shared compositions and camera. Keep the existing story and motion when applying a brand. Supply `deck-config` or a JSON config (including `"motion"`). Run `python3 <skill-dir>/scripts/lint_deck.py <source.html>` before each build: it checks steps against cameras, builds past the last step, leftover placeholders, headline full stops and open ⚑ markers without a browser. Then:
+2. **Facts and arc.** Read every source the user gave and build the numbered fact list ([STORY.md](STORY.md#fact-list)): each fact with its origin, internal facts marked. When the sources hold internal material (notes, budgets, opinions about people), follow [FILTER.md](FILTER.md) from here on. Then ask Round B, its options drawn from the facts. When nobody can answer, post the questions with your recommended answers and carry on with them as assumptions. Done when the facts cover the story's start, middle and end, gaps are named rather than filled, and Round B is answered or assumed.
+
+3. **Storyboard.** Write it in the format in [STORY.md](STORY.md#storyboard-format), pick an archetype per frame from [ARCHETYPES.md](ARCHETYPES.md), and give each frame a `motion:` line (move, reveal, transition) following [MOTION.md](MOTION.md). Every specific cites its facts (`F3`); a specific with no fact behind it gets ⚑. List assumed answers under `Assumed:`. Done when the user approves it, and has answered the filter table when FILTER.md applies. An approved existing deck already supplies its story; preserve it unless the user requests changes.
+
+4. **Author the source.** Copy `assets/sources/starter.html` into the project as the editable source. Open only the archetype snippets you chose. Write each frame from its archetype and the motion primitives in [ENGINE.md](ENGINE.md). Apply the selected design and its color rules from THEME.md; design assets adapt the shared compositions and camera. Put acts, brand, finale, design, `"motion"` and `talk.facts` (the facts the deck uses, numbered as in the fact list) in `deck-config` or a JSON config. Notes, presenter view, facts, Q&A backups and charts: [PRESENTING.md](PRESENTING.md). Done when every storyboard frame exists with its builds and notes.
+
+5. **Build.** Run `python3 <skill-dir>/scripts/lint_deck.py <source.html>` first: it checks steps against cameras, builds past the last step, leftover placeholders, headline full stops and open ⚑ markers without a browser. Then:
    ```
    python3 <skill-dir>/scripts/build_deck.py <source.html> <slug.html> --config <config.json> [--design <id>]
    ```
-   `--palette` is an alias of `--design`. The output is a single offline HTML file with every registered palette embedded. The builder rejects a `data-cams` list that does not have `data-steps + 1` shots, and prints `warning:` lines about the build contract (builds that never show or change nothing, extra cameras, notes past the last build, partial timing, repeated archetypes, copy length, opening titles that need three lines, text contrast); `--strict` turns them into errors. `--outline` lists the frames without building. For notes, presenter mode, facts, charts and print, read [PRESENTING.md](PRESENTING.md). Done when the build succeeds and every warning is fixed or has a reason you will report.
+   `--palette` is an alias of `--design`. The output is a single offline HTML file with every registered palette embedded. The builder rejects a `data-cams` list that does not have `data-steps + 1` shots, and prints `warning:` lines about the build contract (builds that never show or change nothing, extra cameras, notes past the last build, partial timing, repeated archetypes, copy length, opening titles that need three lines, text contrast); `--strict` turns them into errors. `--outline` lists the frames without building. When FILTER.md applies, run its self-check before the build. Done when the build succeeds and every warning is fixed or has a reason you will report.
 
-4. **Self-check.** Look at as few images as the check allows: automated checks first, contact sheets second, single frames only to inspect a flag.
-   - Requires `playwright-core` and Chrome/Edge/Chromium. Use an existing installation, or `mkdir /tmp/deck-check && cd /tmp/deck-check && npm i playwright-core` and run the script from there. Follow the current host's browser policy; report unavailable checks honestly.
+6. **Self-check.** Look at as few images as the check allows: automated checks first, contact sheets second, single frames only to inspect a flag. From the check directory:
    - **Pass 1, whole deck, both themes:**
      ```
      node <skill-dir>/scripts/shoot.js <slug.html> shots/<slug>
@@ -75,10 +87,11 @@ For an existing story, generate the English comparison directly from its deck. F
 
    Done when both themes pass REVIEW.md, `errors` is empty, and every `layout` entry is fixed or has a reason you will report.
 
-5. **Hand over.** Build the shareable copy with the same command plus `--audience`, output `<slug>-audience.html`. Report:
+7. **Hand over.** Build the shareable copy with the same command plus `--audience`, output `<slug>-audience.html`. Report:
    - both paths: the presenter file carries the speaker notes and the Facts, Q&A and prep tabs, so only the audience file goes to attendees or clients. Fonts a design marks as licensed for internal use are left out of the audience copy, which then uses the open fallback fonts; rebuild with `--keep-internal-fonts` only when every recipient is inside the organisation;
-   - file paths, frame and build counts;
-   - every ⚑ still unconfirmed, every warning you kept, and every check that could not run.
+   - frame and build counts;
+   - every ⚑ still unconfirmed, every warning you kept, and every check that could not run;
+   - when FILTER.md applies, what was left out or kept to "say only", in one line.
 
    When the user wants a PDF, export it last, from the audience copy, with `scripts/export_pdf.js` ([PRESENTING.md](PRESENTING.md#pdf)).
 

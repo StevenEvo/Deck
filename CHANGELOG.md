@@ -2,6 +2,14 @@
 
 History of the deck skill, kept outside the skill folder so agents do not load it.
 
+## Authoring workflow update
+
+- `SKILL.md` gains a tool check (step 0) and a done-condition per step. The interview runs in two rounds: Round A from the brief, Round B after a numbered fact list, with options drawn from the facts and an assumption fallback when nobody can answer.
+- The storyboard cites facts (`F3`) and records spine, mode, assumptions and a tension line; `talk.facts` carries the fact numbers into the presenter's Facts tab.
+- `FILTER.md`: an audience filter for sources that hold internal material.
+- `EDIT.md`: rules for live review sessions (remark log, revisions, hold/build/undo).
+- `evals/new-deck/`: a brief with sources that hide internal facts, graded by `grade.js` and a transcript checklist.
+
 ## Presenting, sharing and checking update (2.6.0)
 
 Builds on the 2.5.0 cinematic motion engine; decks built with 2.4.0 or 2.5.0 still restyle with `apply_design.py` (signature allow-list plus fixture tests).

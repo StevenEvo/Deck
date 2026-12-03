@@ -42,7 +42,7 @@ Jumps, returns and steps inside a backup use immediate cuts. The arrows stay wit
 
 ## Supporting facts
 
-For factual or numerical claims that need source traceability, add `talk.facts`, one record per fact, with an optional short `id` such as `F1`. These records display in the presenter's Facts tab; their presence does not establish that the claim is verified. Preserve the source, observation date and limitations.
+For factual or numerical claims that need source traceability, add `talk.facts`, one record per fact from the storyboard's fact list (STORY.md, Fact list) with its number as `id`. These records display in the presenter's Facts tab; their presence does not establish that the claim is verified. Preserve the source, observation date and limitations.
 
 ```json
 {"talk":{"facts":[{"id":"F1","claim":"A claim supported by the supplied source","value":"42",
@@ -86,7 +86,7 @@ on the right edge; the P button opens notes without covering the minimap.
 
 ### PDF
 
-From a directory with `playwright-core` (SKILL.md, Self-check):
+From a directory with `playwright-core` (SKILL.md step 0):
 
 ```
 node <skill-dir>/scripts/export_pdf.js slug-audience.html slug.pdf [--steps] [--theme dark|light] [--palette <id>]
